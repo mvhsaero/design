@@ -125,6 +125,26 @@ d("roughness_k_m", 3.0e-5, "m", "ESTIMATE",
   "Printed LW-PLA surface; cf. Raymer Table 12.4 (camouflage paint 1.0e-5 m)", measure=True)
 d("re_transition_A", 1700.0, "-", "STANDARD",
   "Prandtl-Schlichting mixed laminar/turbulent Cf, transition Re_x = 5e5")
+# -- polars, prop wash, trim (aero-fix agent)
+d("aero_v_ref_ms", 12.0, "m/s", "DESIGN CHOICE",
+  "Reference airspeed for the section lift slopes, zero-lift angles and cm0 that build the lifting line (one "
+  "solve per configuration, so they cannot follow every flight speed). ~ the loiter speed (11.5 m/s at the "
+  "c223260 design); between 60k and 300k chord Re the slopes change by a few % only")
+d("propwash_turbulence_intensity", 0.01, "-", "ESTIMATE",
+  "Free-stream turbulence intensity the wing sees inside the propeller slipstream, order 1% (blade-wake "
+  "passage makes the boundary layer periodically turbulent: Howard, Miley & Holmes, SAE 850859, 1985). "
+  "-> n_crit of the washed-strip polars by Mack's correlation (build_airfoil_polars.py)")
+d("polar_alpha_max_deg", 25.0, "deg", "DESIGN CHOICE",
+  "Top of the NeuralFoil alpha sweep: past the first lift peak (section stall) at every Re in the table")
+d("polar_kink_cd_ratio", 2.0, "-", "DESIGN CHOICE",
+  "Section clmax (catalog.AirfoilPolar): a lift peak is the stall unless lift climbs back above it before the "
+  "drag has grown by this factor. XFOIL-type lift curves at 50-150k show small kinks where the laminar bubble "
+  "moves (lift dips 0.01-0.02, recovers at 1.4-1.7x the drag: e387, naca4412); past a real stall the lift "
+  "only comes back on the separated branch (cd 0.1-0.3, which also never peaks again before the trust limit)")
+d("motor_io_speed_frac", 0.5, "-", "ESTIMATE",
+  "Share of the datasheet no-load current (measured at io_ref_v) that grows with speed (eddy-current/windage "
+  "torque ~ omega); the rest (bearing friction + hysteresis torque) is constant. Drela, QPROP motor model: "
+  "Io(omega) = Io0 + Io1 omega. MEASURE: no-load current at two voltages on the bench", measure=True)
 d("q_fuselage", 1.0, "-", "RAYMER", "Raymer Sec. 12.5.5 interference factor, fuselage")
 d("q_nacelle", 1.5, "-", "RAYMER", "Raymer Sec. 12.5.5: nacelle mounted directly on wing")
 d("q_tail", 1.04, "-", "RAYMER", "Raymer Sec. 12.5.5: conventional tail 1.04-1.05")

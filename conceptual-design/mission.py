@@ -22,6 +22,14 @@ Landing: trimmed stall speed (forward CG), braked rollout on grass and on
 pavement after a free-roll delay, with crow (ailerons up) if P.rollout_crow.
 Balked landing: full-throttle climb gradient in landing configuration at the
 approach speed, including the elevator trim drag at the forward CG.
+
+Drag in flight = Aero.drag (with the propeller slipstream of the thrust at that
+operating point: level flight T = D, solved by fixed point; full throttle T =
+available thrust) + trimmed-flight drag (controls.elevator_trim_drag: elevator
++ stabilizer induced drag + the wing's extra drag from carrying the tail load)
+at the mid-band CG for loiter/climb/V_max (the battery slide balances the
+aircraft there) and at the forward CG on approach. Ground rolls: no trim drag
+(the wheels react the pitching moment), slipstream at the rolling thrust.
 """
 import math
 
@@ -60,7 +68,7 @@ def ground_roll_takeoff(aero, pt, W, CL_g, V_lo, mu):
     V = np.linspace(0.0, V_lo, 80)
     T = np.interp(V, V_GRID, ft["T"])
     q = 0.5 * rho * V ** 2
-    CD, _ = aero.drag(np.full_like(V, CL_g), V, ground=True)
+    CD, _ = aero.drag(np.full_like(V, CL_g), V, ground=True, thrust=T)
     L, D = q * S * CL_g, q * S * CD
     a = G0 / W * (T - D - mu * np.maximum(W - L, 0.0))
     if np.any(a <= 0.05):
@@ -78,11 +86,12 @@ def ground_roll_takeoff(aero, pt, W, CL_g, V_lo, mu):
                 V_lo=V_lo, T07=float(np.interp(0.7 * V_lo, V_GRID, ft["T"])))
 
 
-def ground_roll_landing(aero, W, CL_g, V_td, mu, config="clean", t_free=0.0):
+def ground_roll_landing(aero, W, CL_g, V_td, mu, config="clean", t_free=0.0, S=None):
     """Rollout from touchdown: free roll for t_free seconds (counted at V_td, no
     deceleration - conservative), then D + mu (W - L) with mu the effective braking
-    (or rolling) coefficient. Idle thrust ~ 0."""
-    rho, S = aero.atm.rho, aero.S
+    (or rolling) coefficient. Idle thrust ~ 0. S: wing area (None = the aircraft's;
+    the constraint diagram varies it at fixed drag coefficients)."""
+    rho, S = aero.atm.rho, (aero.S if S is None else S)
     V = np.linspace(0.0, V_td, 60)
     q = 0.5 * rho * V ** 2
     CD, _ = aero.drag(np.full_like(V, CL_g), V, ground=True, config=config)
@@ -136,10 +145,26 @@ def _crow(geom, aero, ctrl):
     return dict(deflection_up_deg=d, y0=a["y1"], y1=a["y2"], cf=a["cf"])
 
 
+def trim_drag_curve(geom, aero, tail, CL, V, V_from, config="clean", h=None):
+    """Trimmed-flight drag increment (controls.elevator_trim_drag) on a level-flight curve CL(V), for
+    V >= V_from (below it held at the V_from value: those speeds are not flown). Zero without a tail
+    result (first sizing iterations)."""
+    if tail is None:
+        return np.zeros_like(V), None
+    from controls import elevator_trim_drag
+    k = V >= V_from
+    if not k.any():
+        return np.zeros_like(V), None
+    tr = elevator_trim_drag(geom, aero, tail, CL[k], V[k], config, h=h)
+    d = np.full_like(V, float(tr["dCD"][0]))
+    d[k] = tr["dCD"]
+    return d, tr
+
+
 def performance(geom, aero, pt, m, battery, ground_cl=None, ctrl=None, tail=None):
     """ground_cl: wing CL in the ground stance (None = fuselage level = loiter CL).
     ctrl: wing control layout (crow on the rollout); tail: previous tail/elevator
-    result (forward CG + elevator, for the trim drag on approach)."""
+    result (CG band + elevator, for the trim drag; None on the first iterations)."""
     atm, S = aero.atm, aero.S
     W = m * G0
     V_s = aero.stall_speed(W)
@@ -147,11 +172,25 @@ def performance(geom, aero, pt, m, battery, ground_cl=None, ctrl=None, tail=None
     V = V_GRID
     q = 0.5 * atm.rho * np.maximum(V, 0.1) ** 2
     CL = W / (q * S)
-    CD, parts = aero.drag(CL, V)
-    D = q * S * CD
+    ft = pt.full_throttle()
+    # trimmed flight at the mid-band CG (loiter, climb, V_max)
+    dCD_trim, trim_curve = trim_drag_curve(geom, aero, tail, CL, V, V_s, "clean",
+                                           tail["h_mid"] if tail is not None else None)
+    # motors off (glide)
+    CD_off = aero.drag(CL, V)[0] + dCD_trim
+    # level flight: thrust = drag (fixed point for the slipstream drag; the increment is a few % of D,
+    # so two passes converge it to << 0.1%)
+    D = q * S * CD_off
+    for _ in range(2):
+        CD, parts = aero.drag(CL, V, thrust=D)
+        CD = CD + dCD_trim
+        D = q * S * CD
+    parts = dict(parts, trim=dCD_trim)
+    # full throttle (climb, V_max): slipstream of the available thrust
+    CD_ft = aero.drag(CL, V, thrust=ft["T"])[0] + dCD_trim
+    D_ft = q * S * CD_ft
     valid = V >= V_min
     req = pt.required(D)
-    ft = pt.full_throttle()
 
     # --- loiter: minimum battery power (best endurance), V >= 1.2 Vs
     flyable = (V > 1.02 * V_s) & req["ok"]
@@ -168,9 +207,15 @@ def performance(geom, aero, pt, m, battery, ground_cl=None, ctrl=None, tail=None
     loiter["LD"] = loiter["CL"] / loiter["CD"]
     loiter["eta_total"] = loiter["eta_prop"] * loiter["eta_b2s"]
     loiter["drag_parts"] = {k: _at(V_lo, V, np.broadcast_to(v, V.shape)) for k, v in parts.items()}
+    if trim_curve is not None:
+        Vt = V[V >= V_s]
+        loiter["trim"] = dict(h=tail["h_mid"], dCD=_at(V_lo, V, dCD_trim),
+                              CL_tail=_at(V_lo, Vt, trim_curve["CL_tail"]),
+                              elevator_deg=_at(V_lo, Vt, trim_curve["elevator_deg"]),
+                              dCD_wing=_at(V_lo, Vt, trim_curve["dCD_wing"]))
 
     # --- max level speed (full throttle): interpolated zero of thrust - drag
-    excess = np.where(valid, ft["T"] - D, -np.inf)
+    excess = np.where(valid, ft["T"] - D_ft, -np.inf)
     pos = np.flatnonzero(excess > 0)
     if not len(pos):
         V_max = float(V_min)
@@ -181,19 +226,21 @@ def performance(geom, aero, pt, m, battery, ground_cl=None, ctrl=None, tail=None
         V_max = float(V[k0] + (V[k0 + 1] - V[k0]) * excess[k0] / (excess[k0] - excess[k0 + 1]))
 
     # --- climb (full throttle): best rate and best gradient, V >= 1.2 Vs
-    roc = np.where(valid, (ft["T"] - D) * V / W, -np.inf)
-    grad = np.where(valid, (ft["T"] - D) / W, -np.inf)
+    roc = np.where(valid, (ft["T"] - D_ft) * V / W, -np.inf)
+    grad = np.where(valid, (ft["T"] - D_ft) / W, -np.inf)
     V_y = _constrained_min(V, -roc, V_min)
     p_prop = ft["P_chem"] - pt.p_av_term * battery.v_nom / ft["v_term"]
     eta_c = np.where(p_prop > 0, ft["T"] * V / np.maximum(p_prop, 1e-9), 0.0)
-    roc_f = np.where(np.isfinite(roc), roc, (ft["T"] - D) * V / W)
+    roc_f = np.where(np.isfinite(roc), roc, (ft["T"] - D_ft) * V / W)
     climb = dict(V=V_y, roc=_at(V_y, V, roc_f), grad_max=float(np.max(grad)),
-                 LD=_at(V_y, V, CL / CD), eta_total=_at(V_y, V, eta_c),
+                 LD=_at(V_y, V, CL / CD_ft), eta_total=_at(V_y, V, eta_c),
                  P_chem=_at(V_y, V, ft["P_chem"]), I_batt=_at(V_y, V, ft["I_batt"]))
 
     # --- ground rolls (fuselage level on tricycle gear; wing incidence set for loiter
     #     -> ground-roll CL = loiter CL). Grass (wheel-size dependent) and pavement.
-    CL_g = ground_cl if ground_cl is not None else min(loiter["CL"], 0.8 * float(aero.CLmax(V_s)))
+    # (the wing cannot exceed its own CLmax on the ground either; with V_loiter >= 1.2 V_s the loiter CL is
+    #  <= CLmax / 1.44, so the cap never binds in normal designs - it only guards odd candidates)
+    CL_g = ground_cl if ground_cl is not None else min(loiter["CL"], float(aero.CLmax(V_s)))
     mu_g, mu_p = surface_mu(geom, W, "grass"), surface_mu(geom, W, "pavement")
     to = ground_roll_takeoff(aero, pt, W, CL_g, P.v_liftoff_ratio * V_s, mu_g["roll"])
     to_pav = ground_roll_takeoff(aero, pt, W, CL_g, P.v_liftoff_ratio * V_s, mu_p["roll"])
@@ -213,48 +260,57 @@ def performance(geom, aero, pt, m, battery, ground_cl=None, ctrl=None, tail=None
     wr = aero._cfg(cfg_r)
     V_td = P.v_touchdown_ratio * V_sl
     CL_gl = wr.CL0 + wr.CLa * aero.clean.alpha_root(CL_g)
-    CL_gl = min(CL_gl, 0.8 * CLmax_l, 0.98 * W / (0.5 * atm.rho * V_td ** 2 * S))   # L <= W on the ground
+    CL_gl = min(CL_gl, CLmax_l, 0.98 * W / (0.5 * atm.rho * V_td ** 2 * S))   # stall; L <= W on the ground
     s_ldg = ground_roll_landing(aero, W, CL_gl, V_td, mu_g["brake"], cfg_r, P.brake_delay_s)
     s_ldg_pav = ground_roll_landing(aero, W, CL_gl, V_td, mu_p["brake"], cfg_r, P.brake_delay_s)
     s_ldg_nocrow = None
     if crow is not None:
         CL_gl0 = aero._cfg(cfg_l).CL0 + aero._cfg(cfg_l).CLa * aero.clean.alpha_root(CL_g)
-        CL_gl0 = min(CL_gl0, 0.8 * CLmax_l, 0.98 * W / (0.5 * atm.rho * V_td ** 2 * S))
+        CL_gl0 = min(CL_gl0, CLmax_l, 0.98 * W / (0.5 * atm.rho * V_td ** 2 * S))
         s_ldg_nocrow = ground_roll_landing(aero, W, CL_gl0, V_td, mu_g["brake"], cfg_l, P.brake_delay_s)
 
     # --- approach (motors idle) and balked landing (full throttle), landing config,
-    #     trimmed at the forward CG (elevator deflection + tail induced drag)
+    #     trimmed at the forward CG (elevator deflection + tail induced drag + wing drag of the download)
     V_app = P.approach_speed_ratio * V_sl
     q_app = 0.5 * atm.rho * V_app ** 2
     CL_app = W / (q_app * S)
-    CD_app = float(aero.drag(CL_app, V_app, config=cfg_l)[0])
+    T_app = float(np.interp(V_app, V_GRID, ft["T"]))
+    CD_app = float(aero.drag(CL_app, V_app, config=cfg_l)[0])                     # idle: no slipstream
+    CD_bl = float(aero.drag(CL_app, V_app, config=cfg_l, thrust=T_app)[0])        # balked: full throttle
     trim_app = None
     if tail is not None:
         from controls import elevator_trim_drag
         trim_app = elevator_trim_drag(geom, aero, tail, CL_app, V_app, cfg_l)
         CD_app += trim_app["dCD"]
-    D_app = q_app * S * CD_app
-    T_app = float(np.interp(V_app, V_GRID, ft["T"]))
-    approach = dict(V=V_app, CL=CL_app, CD=CD_app, D=D_app, glide_deg=math.degrees(math.atan(CD_app / CL_app)),
-                    balked_gradient=(T_app - D_app) / W, T=T_app, trim=trim_app)
+        CD_bl += trim_app["dCD"]
+    D_bl = q_app * S * CD_bl
+    # D = drag of the balked landing (full throttle, slipstream on) - what the throttle cap must overcome;
+    # CD / D_idle = motors idle (approach glide)
+    approach = dict(V=V_app, CL=CL_app, CD=CD_app, D=D_bl, D_idle=q_app * S * CD_app, CD_balked=CD_bl,
+                    glide_deg=math.degrees(math.atan(CD_app / CL_app)),
+                    balked_gradient=(T_app - D_bl) / W, T=T_app, trim=trim_app)
 
     # --- glide (descent, motors off)
-    ld = np.where(valid, CL / CD, 0.0)
+    ld = np.where(valid, CL / CD_off, 0.0)
     k = int(np.argmax(ld))
     glide = dict(V=float(V[k]), LD=float(ld[k]),
                  t=P.climb_altitude_m / (float(V[k]) / float(ld[k])))
 
     static = dict(T=float(ft["T"][0]), I_motor=float(ft["I_motor"][0]), I_batt=float(ft["I_batt"][0]),
                   rpm=float(ft["rpm"][0]), rpm_limited=bool(ft["rpm_limited"][0]))
+    # prop data must reach the full-throttle torque balance at EVERY speed the sizing uses at full throttle:
+    # the takeoff roll (0 .. V_lo), climb and V_max, the balked landing
+    used = V <= max(V_max, V_app, to["V_lo"]) + (V[1] - V[0])
+    rpm_limited = bool(np.any(ft["rpm_limited"][used]))
     return dict(W=W, m=m, V_s=V_s, CLmax=float(aero.CLmax(V_s)), CLmax_trimmed=float(aero.CLmax_trimmed(V_s)),
                 loiter=loiter, climb=climb,
-                D_curve=D, V_min=V_min, V_s_landing=V_sl, CLmax_landing=CLmax_l,
+                D_curve=D_ft, D_level=D, V_min=V_min, V_s_landing=V_sl, CLmax_landing=CLmax_l,
                 CLmax_landing_trimmed=CLmax_l_trim, V_td=V_td,
                 CL_ground_landing=CL_gl, stall_eta=aero.stall_station(V_s),
                 stall_eta_landing=aero.stall_station(V_sl, cfg_l),
                 takeoff=to, takeoff_pavement=to_pav, s_landing=s_ldg, s_landing_pavement=s_ldg_pav,
                 s_landing_nocrow=s_ldg_nocrow, crow=crow, mu_grass=mu_g, mu_pavement=mu_p,
-                approach=approach,
+                approach=approach, config_landing=cfg_l, config_rollout=cfg_r, rpm_limited=rpm_limited,
                 CL_ground=CL_g, V_max=V_max, glide=glide, static=static,
                 I_motor_max=float(np.max(ft["I_motor"][valid | (V == 0)])),
                 I_batt_max=float(np.max(ft["I_batt"][valid | (V == 0)])))
