@@ -70,6 +70,27 @@ d = P.define
 
 # ---------------------------------------------------------------- site / atmosphere
 d("field_elevation_m", 0.0, "m", "SITE", "Set to your flying field elevation (ISA)")
+d("site_wind_10m_ms", 3.98, "m/s", "SITE",
+  "Design mean wind at 10 m: 8.9 mph, the windiest month of the Dec-May flying season at Moffett Federal "
+  "Airfield (Mountain View, CA): mean hourly wind at 10 m Dec 7.7, Jan 7.4, Feb 7.7, Mar 8.0, Apr 8.4, May 8.9 "
+  "mph (Weather Spark, MERRA-2 reanalysis). Team input: 'We aren't going to fly in windy conditions, but it "
+  "should handle some wind' -> nominal (mean) winter/spring wind, not a gust or storm value. MEASURE: hand "
+  "anemometer at the field (and note the height it is held at)", measure=True)
+d("wind_z0_m", 0.03, "m", "SITE",
+  "Surface roughness length of the field: flat open grass, WMO-No. 8 Guide to Meteorological Instruments "
+  "(2008), Annex 5.B Davenport classification class 'open' (z0 = 0.03 m). Log wind profile "
+  "U(z) = U10 ln(z/z0) / ln(10/z0)")
+d("crosswind_height_m", 1.0, "m", "DESIGN CHOICE",
+  "Height of the crosswind held in the landing trim: the decrab height (~1 m, about one span, where the pilot "
+  "or autoland aligns the fuselage with the runway and starts the wing-low sideslip held to touchdown). The "
+  "wind there is the largest the slip sees (log profile: 0.60 U10, vs 0.33 U10 at the ~0.2 m wing height on "
+  "the ground). Trimmed there at the approach speed (the flare starts there) and again at touchdown with the "
+  "wind at the wing height and the touchdown speed (lateral.crosswind_trim)")
+d("wind_gust_pressure_factor", 7.0, "-", "STANDARD",
+  "Peak (gust) velocity pressure q_p = (1 + 7 I_v) q_mean, turbulence intensity I_v = 1 / ln(z/z0) over flat "
+  "terrain (EN 1991-1-4:2005 eqs. 4.7-4.8, k_I = c_0 = 1): peak wind = U(z) sqrt(1 + 7 I_v). Wind "
+  "penetration: the loiter airspeed must exceed the PEAK wind at the loiter altitude (climb_altitude_m) so the "
+  "aircraft always makes ground speed back toward the field, even in a gust")
 d("isa_temp_offset_K", 15.0, "K", "DESIGN CHOICE",
   "Hot day ISA+15 K (30 C at sea level): lower density -> conservative takeoff/climb")
 
@@ -83,7 +104,21 @@ d("climb_rate_target_ms", 2.5, "m/s", "DESIGN CHOICE",
   "Operational climb rate (~500 ft/min) for go-arounds, gusts and autopilot authority; "
   "stricter than the 300 ft/min regulatory minimum. Sizes the throttle cap")
 d("throttle_cap_margin", 1.05, "-", "DESIGN CHOICE",
-  "Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap")
+  "Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap "
+  "(throttle_policy 'min_cap'; with 'full' it only scales the reported throttle each requirement needs)")
+d("throttle_policy", "full", "-", "DESIGN CHOICE",
+  "Team decision 2026-11-26 (option c): 'full' = no throttle cap in normal operation (both motors full "
+  "throttle for takeoff, climb, balked landing, V_max); on a motor failure the flight controller (ESC "
+  "telemetry / rpm) limits the OPERATING motor to the engine-out throttle t_eo (smallest throttle meeting "
+  "oei_climb_gradient_min; pilots also brief 'throttle back on a motor failure'), and the fin/rudder is sized "
+  "to hold that thrust at V_mc. 'min_cap' = old behaviour: smallest cap meeting takeoff/climb x "
+  "throttle_cap_margin on both motors in every mode, fin sized at the capped thrust")
+d("oei_climb_gradient_min", 0.0, "-", "DESIGN CHOICE",
+  "One-engine-inoperative climb gradient the engine-out throttle t_eo must give at the best one-engine speed "
+  ">= V_mc (stopped prop + engine-out trim drag included). 0 = can hold altitude. Reference standard 14 CFR "
+  "23.67(a) (pre-amdt 64): a twin <= 6000 lb with V_SO <= 61 kt only has to DETERMINE its OEI gradient; "
+  "1.5% at 5000 ft for V_SO > 61 kt. If even full throttle cannot reach it, t_eo = 1 and the drift-down "
+  "gradient is reported and flagged - not a constraint (23.67 does not require it for this class)")
 d("v_min_ratio", 1.2, "-", "STANDARD",
   "Loiter/climb speeds >= 1.2 V_stall (14 CFR 23 speed margins; Raymer Ch.17)")
 d("v_liftoff_ratio", 1.1, "-", "RAYMER", "Raymer Sec. 17.8: V_TO = 1.1 V_stall")
@@ -165,7 +200,17 @@ d("wing_taper_bounds", (0.35, 1.0), "-", "DESIGN CHOICE",
   "Taper range the optimizer may use (tip chord / root chord); tip Reynolds number and the stall location "
   "are the constraints that actually limit it")
 d("tail_cht", 0.50, "-", "RAYMER", "Raymer Table 6.4 homebuilt horizontal tail volume coefficient")
-d("tail_cvt", 0.04, "-", "RAYMER", "Raymer Table 6.4 homebuilt vertical tail volume coefficient")
+d("tail_cvt", 0.04, "-", "RAYMER",
+  "Raymer Table 6.4 homebuilt vertical tail volume coefficient (starting fin before the lateral requirements are "
+  "evaluated; a floor only with vtail_volume_floor)")
+d("vtail_volume_floor", False, "-", "DESIGN CHOICE",
+  "True = the fin is never smaller than the Raymer tail-volume value (tail_cvt). Off: the floor was kept only "
+  "because Dutch roll and spiral were not modelled; dynamics.py now models them, and a reviewer probe (fin 0.8x / "
+  "0.5x / 0.3x, dihedral re-sized 5.5 -> 2.4 -> 0.7 deg) RAISED the Dutch-roll margin and kept the spiral and "
+  "Cn_beta > 0. The modelled requirements that bound the fin from below are the engine-out trim at V_mc "
+  "(lateral.fin_requirements) and the roll-entry sideslip excursion (MIL-F-8785C 3.3.2.4, "
+  "dynamics.fin_min_roll_entry), which also keeps Cn_beta > 0; the site crosswind gets EASIER with a smaller fin "
+  "(less weathercocking for the rudder to hold). Kept as a switch for trade studies")
 d("ar_htail", 4.0, "-", "RAYMER", "Raymer Table 4.3 horizontal tail aspect ratio 3-5")
 d("taper_htail", 0.6, "-", "RAYMER", "Raymer Table 4.3 tail taper 0.3-0.6")
 d("ar_vtail", 1.6, "-", "RAYMER", "Raymer Table 4.3 vertical tail aspect ratio 1.3-2.0")
@@ -207,6 +252,9 @@ d("static_margin_min", 0.05, "-", "DESIGN CHOICE", "Aft CG limit: static margin 
 d("static_margin_max", 0.20, "-", "DESIGN CHOICE", "Forward CG limit: static margin <= 20% MAC (sizes the elevator)")
 d("tipback_deg", 15.0, "deg", "RAYMER", "Raymer Ch.11: main gear >= 15 deg behind the aft CG (tip-back angle)")
 d("flap_servo_mass_kg", 0.015, "kg", "ESTIMATE", "Extra flap servo + horn + hinges, each (2 per aircraft)")
+d("aileron_servo_eta_default", 0.6, "-", "DESIGN CHOICE",
+  "Aileron servo station (fraction of semispan) for the roll/yaw inertia only when the aileron span is not "
+  "sized yet; otherwise the servo sits at the aileron mid-span (dynamics.item_spreads)")
 d("washout_max_deg", 6.0, "deg", "DESIGN CHOICE", "Upper bound on wing washout considered by the optimizer")
 d("vtail_ar_eff_factor", 1.55, "-", "RAYMER",
   "Raymer Ch.16: fin effective aspect ratio ~1.55 x geometric (fuselage/stabilizer end-plate)")
@@ -233,7 +281,9 @@ d("mass_sigma_estimate", 0.20, "-", "ESTIMATE",
 d("mass_sigma_structure", 0.15, "-", "ESTIMATE",
   "1-sigma mass scatter of printed/laminated structure (until test panels are weighed)", measure=True)
 d("crosswind_ratio", 0.2, "-", "STANDARD",
-  "14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing")
+  "14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing. Kept as a LOWER BOUND on the "
+  "design crosswind (the site wind normally governs): it is the certification minimum for any field, so the "
+  "aircraft stays flyable on a calmer site or a lower wind estimate")
 d("engine_out_bank_max_deg", 5.0, "deg", "STANDARD",
   "14 CFR 23.149: V_MC with not more than 5 deg of bank toward the operating engine")
 d("trim_aileron_max_frac", 0.75, "-", "DESIGN CHOICE",
@@ -273,6 +323,16 @@ d("spiral_t2_min_C_s", 12.0, "s", "STANDARD",
   "MIL-F-8785C Level 1, Cat C (approach/landing): spiral time to double amplitude >= 12 s")
 d("roll_tau_max_B_s", 1.4, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat B: roll-mode time constant <= 1.4 s")
 d("roll_tau_max_C_s", 1.0, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat C: roll-mode time constant <= 1.0 s")
+d("roll_entry_beta_max_deg", 10.0, "deg", "STANDARD",
+  "MIL-F-8785C 3.3.2.4 sideslip excursions, Level 1, Cat B and C: in a rudder-pedals-free roll entry with a "
+  "step aileron input, (adverse) sideslip increment / k <= 10 deg, k = commanded / required roll performance "
+  "(3.3.4). Bounds the fin from below (dynamics.fin_min_roll_entry); proverse-sideslip limit not checked")
+d("roll_entry_window_s", 2.0, "s", "STANDARD",
+  "MIL-F-8785C 3.3.2.4: sideslip measured within 2 s or one half-period of the Dutch roll, whichever is greater")
+d("roll_perf_B", (60.0, 1.7), "(deg, s)", "STANDARD",
+  "MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat B: bank change 60 deg in 1.7 s (defines k for 3.3.2.4)")
+d("roll_perf_C", (30.0, 1.3), "(deg, s)", "STANDARD",
+  "MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat C: bank change 30 deg in 1.3 s (defines k for 3.3.2.4)")
 d("balked_landing_gradient_min", 0.033, "-", "STANDARD",
   "14 CFR 23.77(a) (pre-amdt 64): balked-landing climb gradient >= 3.3% in landing configuration")
 

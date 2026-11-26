@@ -6,8 +6,10 @@ twin wing-mounted tractor props, conventional tail, fixed tricycle gear.
 
 The fuselage is sized by what it must carry (battery + avionics + battery trim
 slide), the motor station by prop clearance, the gear height by prop ground
-clearance / wheel size. The fin is the larger of the Raymer tail-volume value
-and the coupled engine-out need (lateral.py); the stabilizer comes from the
+clearance / wheel size. The fin is the larger of the coupled engine-out need
+(lateral.py) and the roll-entry sideslip need (dynamics.fin_min_roll_entry); the
+Raymer tail-volume value is only the starting fin (or a floor with
+P.vtail_volume_floor); the stabilizer comes from the
 scissor plot (controls.tail_and_elevator; optionally floored at the Raymer value with
 P.htail_volume_floor) or, with P.htail_sizing = 'tail_volume', the Raymer value. The wing position
 along the fuselage (x_qc) is solved in the sizing loop so the nominal CG sits mid-band (weights.cg_budget).
@@ -157,8 +159,8 @@ def fuselage_bay(battery):
 def build(S, AR, lt_ratio, wing_secs, motor, prop, battery, sv_engine_out=0.0,
           washout_deg=0.0, sh_trim=0.0, x_qc=None, taper=None, dihedral_deg=0.0):
     """wing_secs: aerodynamics.WingSections (root/tip airfoil). sv_engine_out: fin
-    area the engine-out trim needs (the fin is never below the Raymer tail-volume
-    value). sh_trim: stabilizer area from the scissor plot (0 = not sized yet ->
+    area the lateral requirements need (engine-out trim, roll-entry sideslip; 0 = not
+    sized yet -> Raymer tail-volume value). sh_trim: stabilizer area from the scissor plot (0 = not sized yet ->
     Raymer value). x_qc: wing root quarter-chord station (None = bay centre)."""
     t_root, t_tip = wing_secs.root.t_c, wing_secs.tip.t_c
     wing = _surface(S, AR, P.wing_taper if taper is None else taper, 0.5 * (t_root + t_tip))
@@ -183,7 +185,9 @@ def build(S, AR, lt_ratio, wing_secs, motor, prop, battery, sv_engine_out=0.0,
     else:
         S_h = max(sh_vol, sh_trim)
     sv_vol = P.tail_cvt * b * S / l_t
-    S_v = max(sv_vol, sv_engine_out)
+    # fin = what the modelled lateral requirements need (engine-out trim, roll-entry sideslip); the Raymer
+    # value is only the start before they are evaluated (sv_engine_out = 0), or a floor (P.vtail_volume_floor)
+    S_v = max(sv_vol, sv_engine_out) if (P.vtail_volume_floor or sv_engine_out <= 0) else sv_engine_out
     from catalog import airfoil
     t_c_tail = airfoil(P.tail_airfoil).t_c
     htail = _surface(S_h, P.ar_htail, P.taper_htail, t_c_tail)

@@ -278,7 +278,7 @@ def converged_design():
 def test_lateral_no_crosswind_gives_zero_trim(converged_design):
     import lateral
     d = converged_design.detail
-    with P.override(crosswind_ratio=0.0):
+    with P.override(crosswind_ratio=0.0, site_wind_10m_ms=0.0):
         xw = lateral.crosswind_trim(d["geom"], d["aero"], d["atm"], d["perf"]["V_s_landing"],
                                     d["controls"]["aileron"], d["lateral"]["rudder_cf"],
                                     converged_design.m * G0)
@@ -300,12 +300,13 @@ def test_engine_out_rudder_grows_with_thrust_and_shrinks_with_fin(converged_desi
     d = converged_design.detail
     g, W = d["geom"], converged_design.m * G0
     a, cf = d["controls"]["aileron"], d["lateral"]["rudder_cf"]
-    base = lateral.engine_out_trim(g, d["aero"], d["pt"], d["atm"], d["perf"]["V_s"], a, cf, W)
+    t = d["lateral"]["engine_out"]["throttle"]   # live motor at the engine-out throttle t_eo
+    base = lateral.engine_out_trim(g, d["aero"], d["pt"], d["atm"], d["perf"]["V_s"], a, cf, W, throttle=t)
     big_fin = lateral.engine_out_trim(g, d["aero"], d["pt"], d["atm"], d["perf"]["V_s"], a, cf, W,
-                                      S_v=1.5 * g.vtail.S)
+                                      S_v=1.5 * g.vtail.S, throttle=t)
     assert big_fin["ratio"] < base["ratio"]
     with P.override(prop_solidity=0.3):          # more stopped-prop drag = more yaw
-        more = lateral.engine_out_trim(g, d["aero"], d["pt"], d["atm"], d["perf"]["V_s"], a, cf, W)
+        more = lateral.engine_out_trim(g, d["aero"], d["pt"], d["atm"], d["perf"]["V_s"], a, cf, W, throttle=t)
     assert more["yaw_moment"] > base["yaw_moment"] and more["ratio"] > base["ratio"]
     assert -P.engine_out_bank_max_deg - 1e-9 <= base["phi_deg"] <= 1e-9   # banked toward the live engine
 
