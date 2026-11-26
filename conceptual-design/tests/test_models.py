@@ -278,7 +278,7 @@ def converged_design():
 def test_lateral_no_crosswind_gives_zero_trim(converged_design):
     import lateral
     d = converged_design.detail
-    with P.override(crosswind_ratio=0.0):
+    with P.override(crosswind_ratio=0.0, site_wind_10m_ms=0.0):
         xw = lateral.crosswind_trim(d["geom"], d["aero"], d["atm"], d["perf"]["V_s_landing"],
                                     d["controls"]["aileron"], d["lateral"]["rudder_cf"],
                                     converged_design.m * G0)

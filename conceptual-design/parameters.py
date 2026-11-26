@@ -70,6 +70,27 @@ d = P.define
 
 # ---------------------------------------------------------------- site / atmosphere
 d("field_elevation_m", 0.0, "m", "SITE", "Set to your flying field elevation (ISA)")
+d("site_wind_10m_ms", 3.98, "m/s", "SITE",
+  "Design mean wind at 10 m: 8.9 mph, the windiest month of the Dec-May flying season at Moffett Federal "
+  "Airfield (Mountain View, CA): mean hourly wind at 10 m Dec 7.7, Jan 7.4, Feb 7.7, Mar 8.0, Apr 8.4, May 8.9 "
+  "mph (Weather Spark, MERRA-2 reanalysis). Team input: 'We aren't going to fly in windy conditions, but it "
+  "should handle some wind' -> nominal (mean) winter/spring wind, not a gust or storm value. MEASURE: hand "
+  "anemometer at the field (and note the height it is held at)", measure=True)
+d("wind_z0_m", 0.03, "m", "SITE",
+  "Surface roughness length of the field: flat open grass, WMO-No. 8 Guide to Meteorological Instruments "
+  "(2008), Annex 5.B Davenport classification class 'open' (z0 = 0.03 m). Log wind profile "
+  "U(z) = U10 ln(z/z0) / ln(10/z0)")
+d("crosswind_height_m", 1.0, "m", "DESIGN CHOICE",
+  "Height of the crosswind held in the landing trim: the decrab height (~1 m, about one span, where the pilot "
+  "or autoland aligns the fuselage with the runway and starts the wing-low sideslip held to touchdown). The "
+  "wind there is the largest the slip sees (log profile: 0.60 U10, vs 0.33 U10 at the ~0.2 m wing height on "
+  "the ground). Trimmed there at the approach speed (the flare starts there) and again at touchdown with the "
+  "wind at the wing height and the touchdown speed (lateral.crosswind_trim)")
+d("wind_gust_pressure_factor", 7.0, "-", "STANDARD",
+  "Peak (gust) velocity pressure q_p = (1 + 7 I_v) q_mean, turbulence intensity I_v = 1 / ln(z/z0) over flat "
+  "terrain (EN 1991-1-4:2005 eqs. 4.7-4.8, k_I = c_0 = 1): peak wind = U(z) sqrt(1 + 7 I_v). Wind "
+  "penetration: the loiter airspeed must exceed the PEAK wind at the loiter altitude (climb_altitude_m) so the "
+  "aircraft always makes ground speed back toward the field, even in a gust")
 d("isa_temp_offset_K", 15.0, "K", "DESIGN CHOICE",
   "Hot day ISA+15 K (30 C at sea level): lower density -> conservative takeoff/climb")
 
@@ -230,7 +251,9 @@ d("mass_sigma_estimate", 0.20, "-", "ESTIMATE",
 d("mass_sigma_structure", 0.15, "-", "ESTIMATE",
   "1-sigma mass scatter of printed/laminated structure (until test panels are weighed)", measure=True)
 d("crosswind_ratio", 0.2, "-", "STANDARD",
-  "14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing")
+  "14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing. Kept as a LOWER BOUND on the "
+  "design crosswind (the site wind normally governs): it is the certification minimum for any field, so the "
+  "aircraft stays flyable on a calmer site or a lower wind estimate")
 d("engine_out_bank_max_deg", 5.0, "deg", "STANDARD",
   "14 CFR 23.149: V_MC with not more than 5 deg of bank toward the operating engine")
 d("trim_aileron_max_frac", 0.75, "-", "DESIGN CHOICE",

@@ -13,8 +13,11 @@ each surface on its own.
                 with sideslip. Sizes the fin (never below the Raymer
                 tail-volume value, kept for the unmodelled Dutch-roll/spiral
                 damping) and checks the aileron left over.
-  Crosswind   : steady sideslip at the approach speed with a 90-deg crosswind
-                of 0.2 V_SO (14 CFR 23.233). Checks rudder and aileron.
+  Crosswind   : steady sideslip into a 90-deg crosswind, the site wind (log
+                profile) never below 0.2 V_SO (14 CFR 23.233): at the decrab
+                height at approach speed and at touchdown (wing height, touchdown
+                speed). Checks rudder and aileron.
+  Wind        : loiter airspeed > peak wind at the loiter altitude (penetration).
 
 Derivatives (per radian, wing area / span reference):
   fin      : side force from NeuralFoil on the fin section at its actual
@@ -470,14 +473,45 @@ def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=No
                 gradient_min=g_req, meets_gradient=bool(g >= g_req - 1e-6), V_mc=P.vmc_ratio * perf["V_s"])
 
 
-def crosswind_trim(geom, aero, atm, V_s_landing, aileron, rudder_cf, W):
-    """Steady sideslip on approach into a 0.2 V_SO crosswind from the right."""
-    V = P.approach_speed_ratio * V_s_landing
-    V_cw = P.crosswind_ratio * V_s_landing
+def wind_at(z):
+    """Mean wind [m/s] at height z [m] above the field: log profile from the 10 m site
+    wind, U(z) = U10 ln(z/z0) / ln(10/z0) (z0 = wind_z0_m; 0 at or below z0)."""
+    z0 = P.wind_z0_m
+    return P.site_wind_10m_ms * max(math.log(max(z, z0) / z0), 0.0) / math.log(10.0 / z0)
+
+
+def peak_wind_at(z):
+    """Peak (gust) wind at z: U(z) sqrt(1 + 7 I_v), I_v = 1/ln(z/z0) (EN 1991-1-4)."""
+    lz = math.log(max(z, 1.01 * P.wind_z0_m) / P.wind_z0_m)
+    return wind_at(z) * math.sqrt(1 + P.wind_gust_pressure_factor / lz)
+
+
+def design_crosswind(V_s_landing, z=None):
+    """90-deg crosswind at height z (None = crosswind_height_m, the decrab height):
+    site wind (log profile), never below the 14 CFR 23.233 0.2 V_SO minimum.
+    Returns (V_cw, site value, floor)."""
+    site = wind_at(P.crosswind_height_m if z is None else z)
+    floor = P.crosswind_ratio * V_s_landing
+    return max(site, floor), site, floor
+
+
+def wind_penetration(V_loiter):
+    """Loiter airspeed vs. the peak wind at the loiter altitude (> 0 = makes ground
+    speed upwind back to the field in a gust)."""
+    U = wind_at(P.climb_altitude_m)
+    Up = peak_wind_at(P.climb_altitude_m)
+    return dict(z=P.climb_altitude_m, U_mean=U, U_peak=Up, V_loiter=V_loiter,
+                ground_speed_upwind=V_loiter - Up, margin=V_loiter / max(Up, 1e-6) - 1)
+
+
+def _crosswind_point(geom, aero, atm, V, z, V_s_landing, aileron, rudder_cf, W, S_v=None):
+    """Steady sideslip at airspeed V into a 90-deg crosswind from the right, the
+    design crosswind at height z (beta given; bank, rudder, aileron unknown)."""
+    V_cw, V_site, V_floor = design_crosswind(V_s_landing, z)
     beta = math.asin(min(V_cw / V, 0.9))
     q = 0.5 * atm.rho * V ** 2
     CL = W / (q * geom.S)
-    lm = LateralModel(geom, atm, V, CL, rudder_cf, aileron, e=aero.e)
+    lm = LateralModel(geom, atm, V, CL, rudder_cf, aileron, S_v, e=aero.e)
     M = lm.matrix()
     # unknowns: sin(phi), delta_r, u   (beta given)
     A = np.array([[W / (q * geom.S), M[0, 1], 0.0],
@@ -487,8 +521,26 @@ def crosswind_trim(geom, aero, atm, V_s_landing, aileron, rudder_cf, W):
     s, dr, u = _solve(A, rhs)
     CY_fin = lm.Fb * beta + lm.Fd * dr
     ck = lm.check(beta, CY_fin)
-    return dict(V=V, V_crosswind=V_cw, beta_deg=math.degrees(beta),
-                phi_deg=math.degrees(math.asin(max(-1.0, min(1.0, s)))), aileron_frac=float(u), **ck)
+    return dict(V=V, z=z, V_crosswind=V_cw, V_crosswind_site=V_site, V_crosswind_floor=V_floor,
+                beta_deg=math.degrees(beta), phi_deg=math.degrees(math.asin(max(-1.0, min(1.0, s)))),
+                aileron_frac=float(u), **ck)
+
+
+def crosswind_trim(geom, aero, atm, V_s_landing, aileron, rudder_cf, W, S_v=None):
+    """Crosswind landing: the wing-low sideslip is set up at the decrab height
+    (crosswind_height_m) at the approach speed and held through the flare to
+    touchdown (v_touchdown_ratio V_SO, wind at the wing's height on the ground).
+    Both ends are trimmed with the wind AT THAT HEIGHT and the speed AT THAT POINT
+    (the slowest speed and the strongest wind do not occur together); the result is
+    the end that needs the larger share of rudder or aileron, with both in 'points'."""
+    z_td = geom.wing_height + 0.5 * geom.wing.t_c * geom.wing.c_root
+    pts = dict(decrab=_crosswind_point(geom, aero, atm, P.approach_speed_ratio * V_s_landing, P.crosswind_height_m,
+                                       V_s_landing, aileron, rudder_cf, W, S_v),
+               touchdown=_crosswind_point(geom, aero, atm, P.v_touchdown_ratio * V_s_landing, z_td,
+                                          V_s_landing, aileron, rudder_cf, W, S_v))
+    use = lambda r: max(r["ratio"], abs(r["aileron_frac"]) / P.trim_aileron_max_frac)
+    k = max(pts, key=lambda n: use(pts[n]))
+    return dict(pts[k], point=k, points=pts)
 
 
 def _smallest_fin(geom, aero, pt, atm, V_s, aileron, cf, W, eo_now, throttle=None):
@@ -544,14 +596,16 @@ def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
         eo.update(throttle_eo=oei["throttle"], oei_gradient=oei["gradient"], oei_V=oei["V"],
                   oei_gradient_full_throttle=oei["gradient_full_throttle"], oei_meets_gradient=oei["meets_gradient"])
     lm = LateralModel(geom, atm, perf["loiter"]["V"], perf["loiter"]["CL"], cf, a, e=aero.e)
+    wp = wind_penetration(perf["loiter"]["V"])
     lim = P.trim_aileron_max_frac
     cons = dict(
         crosswind_rudder=1 - xw["ratio"],
         crosswind_aileron=(1 - abs(xw["aileron_frac"]) / lim) if a else 0.0,
         engine_out_aileron=(1 - abs(eo["aileron_frac"]) / lim) if (a and eo) else 0.0,
         cn_beta=lm.cn_beta / max(abs(lm.bd["cn_beta_fus"]), 1e-6),
+        wind_penetration=wp["margin"],
     )
-    info = dict(rudder_cf=cf, sv_needed=sv_need, engine_out=eo, crosswind=xw, oei=oei,
+    info = dict(rudder_cf=cf, sv_needed=sv_need, engine_out=eo, crosswind=xw, oei=oei, wind=wp,
                 derivatives=dict(cn_beta=lm.cn_beta, cy_beta=lm.cy_beta, cl_beta=lm.cl_beta,
                                  cn_beta_fus=lm.bd["cn_beta_fus"], cl_beta_wing=lm.bd["cl_beta_wing"],
                                  cl_beta_height=lm.bd["cl_beta_height"], cl_beta_dihedral=lm.bd["cl_beta_dihedral"],

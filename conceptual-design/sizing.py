@@ -52,7 +52,7 @@ CONS_KEYS = ("takeoff_roll_grass", "takeoff_roll_pavement", "landing_roll_grass"
              "esc_available", "motor_station", "spar_fits", "tip_reynolds", "roll_helix",
              "elevator_authority", "crosswind_rudder", "crosswind_aileron", "engine_out_aileron",
              "cn_beta", "dutch_roll", "spiral", "roll_mode", "short_period", "phugoid", "stall_speed", "brake_fits", "nose_gear_fits",
-             "prop_data_range", "converged")
+             "prop_data_range", "converged", "wind_penetration")
 N_CONS = len(CONS_KEYS)   # constraints for a continuous battery (+1 endurance for a real pack)
 
 
@@ -306,6 +306,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
         nose_gear_fits=0.0 if winfo.get("nose_gear_fits", True) else -1.0,
         prop_data_range=0.0 if not st["rpm_limited"] else -1.0,
         converged=0.0 if converged else -1.0,
+        wind_penetration=min(lc.get("wind_penetration", 0.0), 1.0),
     )
     assert tuple(cons) == CONS_KEYS
     if not rubber:
