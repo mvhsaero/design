@@ -171,6 +171,25 @@ class FinSection:
         return float(dd[j - 1] + (0 - g[j - 1]) / (g[j] - g[j - 1]) * (dd[j] - dd[j - 1]))
 
 
+# ------------------------------------------------------------------ heights
+def wing_height_above_centreline(geom):
+    """Height of the wing root chord line (mid-thickness) above the fuselage
+    centreline: the high wing sits ON TOP of the fuselage (lower surface on the
+    fuselage top, geometry.build), so fus_h/2 + t/2 of the root section - the
+    same thrust-line height geometry.build uses for the gear."""
+    return geom.fus_h / 2 + 0.5 * geom.wing.t_c * geom.wing.c_root
+
+
+def fin_root_height(geom):
+    """Height of the fin root above the fuselage centreline: the top of the tail
+    cone at the fin quarter chord (geometry.fuselage_profile height factor there,
+    the shape the CAD draws)."""
+    from geometry import fuselage_profile
+    st = fuselage_profile(geom.L_nose, geom.bay_L, geom.fus_L)
+    kh = float(np.interp(geom.x_tail, [t[0] for t in st], [t[2] for t in st]))
+    return 0.5 * kh * geom.fus_h
+
+
 # ------------------------------------------------------------------ derivatives
 def body_derivatives(geom, dihedral_deg=None):
     """Fuselage + wing-position + dihedral derivatives (per rad). Dihedral, strip
@@ -182,7 +201,8 @@ def body_derivatives(geom, dihedral_deg=None):
     cn_b_fus = -1.3 * vol / (S * b) * (geom.fus_h / geom.fus_w)
     S0 = math.pi / 4 * geom.fus_w * geom.fus_h
     cy_b_fus = -2 * P.fus_ki_sideforce * S0 / S
-    z_w = -geom.fus_h / 2                           # high wing: root quarter chord above the centreline
+    # DATCOM 5.2.2.1 sign: z_w > 0 for the wing root BELOW the centreline -> high wing < 0
+    z_w = -wing_height_above_centreline(geom)
     cl_b_height = 1.2 * math.sqrt(geom.AR) * (z_w / b) * (2 * geom.fus_d_eq / b)
     G = math.radians(geom.dihedral_deg if dihedral_deg is None else dihedral_deg)
     lam = geom.wing.taper
@@ -193,13 +213,13 @@ def body_derivatives(geom, dihedral_deg=None):
 
 def fin_geometry(geom, S_v=None):
     """Fin area, MAC, arm and height of its MAC above the CG (CG ~ on the
-    fuselage centreline; fin root at 0.2 fuselage heights above it)."""
+    fuselage centreline; fin root on the tail cone, fin_root_height)."""
     S_v = geom.vtail.S if S_v is None else S_v
     h = math.sqrt(P.ar_vtail * S_v)
     lam = P.taper_vtail
     c_root = 2 * S_v / (h * (1 + lam))
     mac = (2 / 3) * c_root * (1 + lam + lam ** 2) / (1 + lam)
-    z_mac = 0.2 * geom.fus_h + h * (1 + 2 * lam) / (3 * (1 + lam))
+    z_mac = fin_root_height(geom) + h * (1 + 2 * lam) / (3 * (1 + lam))
     return dict(S_v=S_v, h=h, mac=mac, l_v=geom.l_t, z_v=z_mac)
 
 
@@ -218,7 +238,9 @@ class LateralModel:
         self.k3d = lift_slope_3d(P.vtail_ar_eff_factor * P.ar_vtail, a2) / a2
         self.eta = P.tail_efficiency
         # (S_v/S clipped to the formula's range of application)
-        self.ksw = (0.724 + 3.06 * min(fg["S_v"] / geom.S, 0.3) / 2 + 0.4 * (-geom.fus_h / 2) / geom.fus_h
+        # z_w: DATCOM sign (> 0 below the centreline), the wing's actual height (high wing on top)
+        self.ksw = (0.724 + 3.06 * min(fg["S_v"] / geom.S, 0.3) / 2
+                    + 0.4 * (-wing_height_above_centreline(geom)) / geom.fus_h
                     + 0.009 * geom.AR)
         self.sig = self.ksw / self.eta                        # fin angle per unit sideslip
         self.fin = FinSection(P.tail_airfoil, rudder_cf, re_v)

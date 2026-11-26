@@ -201,6 +201,9 @@ d("static_margin_min", 0.05, "-", "DESIGN CHOICE", "Aft CG limit: static margin 
 d("static_margin_max", 0.20, "-", "DESIGN CHOICE", "Forward CG limit: static margin <= 20% MAC (sizes the elevator)")
 d("tipback_deg", 15.0, "deg", "RAYMER", "Raymer Ch.11: main gear >= 15 deg behind the aft CG (tip-back angle)")
 d("flap_servo_mass_kg", 0.015, "kg", "ESTIMATE", "Extra flap servo + horn + hinges, each (2 per aircraft)")
+d("aileron_servo_eta_default", 0.6, "-", "DESIGN CHOICE",
+  "Aileron servo station (fraction of semispan) for the roll/yaw inertia only when the aileron span is not "
+  "sized yet; otherwise the servo sits at the aileron mid-span (dynamics.item_spreads)")
 d("washout_max_deg", 6.0, "deg", "DESIGN CHOICE", "Upper bound on wing washout considered by the optimizer")
 d("vtail_ar_eff_factor", 1.55, "-", "RAYMER",
   "Raymer Ch.16: fin effective aspect ratio ~1.55 x geometric (fuselage/stabilizer end-plate)")

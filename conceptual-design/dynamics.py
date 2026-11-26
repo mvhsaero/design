@@ -33,9 +33,11 @@ Derivatives (per rad, wing area / span reference):
              Cl_r wing = CL/4, fin -2 (l_v z_v / b^2) CY_b,v;
              CY_r fin = -2 (l_v/b) CY_b,v
   (CY_b,v = fin side-force slope WITHOUT sidewash for the rate terms)
-Inertia: from the balance's component stations (x) and each item's spanwise
-spread (wing shell chord-weighted over the span, spar as a bar, motors at the
-motor station, main wheels at the track, ...); Ixz neglected.
+Inertia: from the balance's component stations (x) and each item's spanwise and
+vertical spread (item_spreads: wing shell chord-weighted over the span at the wing
+height, spar as a bar, motors at the motor station on the thrust line, wheels at
+the axles, fin over its height, ...) about the CG (z_cg from the same items); Ixz
+neglected.
 """
 import math
 
@@ -46,27 +48,112 @@ from parameters import P
 
 
 # ------------------------------------------------------------------ inertia
-def inertia(geom, items, x_cg):
-    """Ixx, Izz [kg m^2] from the balance items (lists in weights.component_stations)."""
-    semi = geom.b / 2
+def _bar(p0, p1):
+    """mean square of a coordinate along a uniform bar from p0 to p1"""
+    return (p0 * p0 + p0 * p1 + p1 * p1) / 3
+
+
+def item_spreads(geom, items, aileron=None):
+    """Per balance item: (z centroid, mean y^2, mean z^2, own x-variance) about the
+    fuselage centreline, from where each item physically is:
+      wing items       chord-weighted over the span at the wing height (+ dihedral rise)
+      spar             uniform bar over spar_span_frac x span
+      motors/props/ESCs/nacelles  at the motor station, on the thrust line (wing mid-thickness)
+      power wiring     bar from the centreline to the motor station
+      aileron/flap servos at mid-span of their surfaces
+      main gear        wheels (catalog mass) at the axles + strap as a bar from the
+                       fuselage bottom corner to the axle; brakes at the axles
+      nose gear        wheel at the axle + leg as a bar below the fuselage
+      horizontal tail  over its span on the tail-cone axis; fin over its height
+                       (trapezoid, area-weighted) from the fin root up
+      fuselage shell   thin elliptic shell (mean y^2 = (w/2)^2/2), spread along x by the
+                       shell perimeter (geometry.fuselage_profile)
+      everything else  bay contents: solid elliptic section (mean y^2 = (w/2)^2/4)"""
+    import lateral
+    from geometry import fuselage_profile
+    g = geom
+    semi = g.b / 2
     y = np.linspace(0, semi, 60)
-    c = geom.chord_at(y)
-    r2_wing = float(np.trapezoid(c * y ** 2, y) / np.trapezoid(c, y))       # chord-weighted y^2
-    L_sp = P.spar_span_frac * geom.b
-    hb = geom.htail.b / 2
-    z_v = 0.2 * geom.fus_h + geom.vtail.b * (1 + 2 * P.taper_vtail) / (3 * (1 + P.taper_vtail))
-    r2 = {"wing shell": r2_wing, "wing spar": L_sp ** 2 / 12, "power wiring": geom.y_eng ** 2 / 3,
-          "nacelles + mounts": geom.y_eng ** 2, "motors": geom.y_eng ** 2, "props + spinners": geom.y_eng ** 2,
-          "ESCs": geom.y_eng ** 2, "main gear + wheels": (geom.track / 2) ** 2 * 0.8,
-          "wheel brakes": (geom.track / 2) ** 2, "horizontal tail": hb ** 2 / 3, "fin": z_v ** 2,
-          "aileron servos": (0.6 * semi) ** 2, "flap servos": (0.3 * semi) ** 2}
-    r2_fus = (geom.fus_w ** 2 + geom.fus_h ** 2) / 12
-    Ixx = Izz = 0.0
+    c = g.chord_at(y)
+    z_w = lateral.wing_height_above_centreline(g)
+    tg = math.tan(math.radians(g.dihedral_deg))
+    cw = np.trapezoid(c, y)
+    wing = (z_w + float(np.trapezoid(c * y, y) / cw) * tg, float(np.trapezoid(c * y ** 2, y) / cw),
+            float(np.trapezoid(c * (z_w + y * tg) ** 2, y) / cw), 0.0)
+    L_sp = P.spar_span_frac * g.b
+    spar = (z_w + L_sp / 4 * tg, L_sp ** 2 / 12, z_w ** 2 + z_w * L_sp / 2 * tg + (L_sp / 2 * tg) ** 2 / 3, 0.0)
+    eng = (z_w, g.y_eng ** 2, z_w ** 2, 0.0)
+    if aileron is not None:
+        y_ail = 0.5 * (aileron["y1"] + aileron["y2"])
+        y_flap = 0.5 * (g.fus_w / 2 + aileron["y1"] - P.flap_aileron_gap_eta * semi)
+    else:
+        y_ail = P.aileron_servo_eta_default * semi
+        y_flap = 0.5 * (g.fus_w / 2 + y_ail)
+    srv = lambda yy: (z_w, yy ** 2, z_w ** 2, 0.0)
+    # gear: axle heights below the centreline
+    zf = -g.fus_h / 2
+    z_ax_m = zf - (g.gear_h - g.main_wheel.d / 2)
+    z_ax_n = zf - (g.gear_h - g.nose_wheel.d / 2)
+    yt = g.track / 2
+
+    def gear(m_item, m_wheels, y0, y1, z_ax):
+        f = min(1.0, m_wheels / max(m_item, 1e-9))
+        return (f * z_ax + (1 - f) * 0.5 * (zf + z_ax), f * y1 ** 2 + (1 - f) * _bar(y0, y1),
+                f * z_ax ** 2 + (1 - f) * _bar(zf, z_ax), 0.0)
+    k_g = 1 + P.weight_growth_allowance                    # items carry the growth allowance pro rata
+    # fin: trapezoid from the root (tail-cone top) up, area-weighted
+    zr = lateral.fin_root_height(g)
+    zz = np.linspace(0, g.vtail.b, 40)
+    cz = 1 - (1 - P.taper_vtail) * zz / g.vtail.b
+    fin = (zr + float(np.trapezoid(cz * zz, zz) / np.trapezoid(cz, zz)), 0.0,
+           float(np.trapezoid(cz * (zr + zz) ** 2, zz) / np.trapezoid(cz, zz)), 0.0)
+    hb = g.htail.b / 2
+    ht = (0.0, hb ** 2 / 3, 0.0, 0.0)
+    # fuselage shell spread along x (perimeter-weighted)
+    st = fuselage_profile(g.L_nose, g.bay_L, g.fus_L)
+    xs = np.linspace(0, g.fus_L, 200)
+    per = np.interp(xs, [t[0] for t in st], [t[1] + t[2] for t in st])
+    xm = float(np.trapezoid(per * xs, xs) / np.trapezoid(per, xs))
+    shell = (0.0, (g.fus_w / 2) ** 2 / 2, (g.fus_h / 2) ** 2 / 2,
+             float(np.trapezoid(per * (xs - xm) ** 2, xs) / np.trapezoid(per, xs)))
+    bay = (0.0, (g.fus_w / 2) ** 2 / 4, (g.fus_h / 2) ** 2 / 4, 0.0)
+    table = {"wing shell": wing, "wing spar": spar, "power wiring": (z_w, g.y_eng ** 2 / 3, z_w ** 2, 0.0),
+             "nacelles + mounts": eng, "motors": eng, "props + spinners": eng, "ESCs": eng,
+             "wheel brakes": (z_ax_m, yt ** 2, z_ax_m ** 2, 0.0), "horizontal tail": ht, "fin": fin,
+             "aileron servos": srv(y_ail), "flap servos": srv(y_flap), "fuselage shell": shell}
+    out = []
     for it in items:
         nm = it["name"]
-        ry = r2_wing if "wing half" in nm else (hb ** 2 / 3 if "tail half" in nm else r2.get(nm, r2_fus))
-        Ixx += it["m"] * ry
-        Izz += it["m"] * (ry + (it["x"] - x_cg) ** 2)
+        if nm == "main gear + wheels":
+            sp = gear(it["m"], 2 * g.main_wheel.mass_kg * k_g, g.fus_w / 2, yt, z_ax_m)
+        elif nm == "nose gear + wheel":
+            sp = gear(it["m"], g.nose_wheel.mass_kg * k_g, 0.0, 0.0, z_ax_n)
+        elif "wing half" in nm:
+            sp = wing
+        elif "tail half" in nm:
+            sp = ht
+        else:
+            sp = table.get(nm, bay)
+        out.append(sp)
+    return out
+
+
+def inertia(geom, items, x_cg, aileron=None, axes="xz"):
+    """Ixx, Izz [kg m^2] (axes 'xz') or Iyy (axes 'y') about the CG from the balance
+    items (weights.component_stations) and item_spreads:
+        Ixx = sum m (y^2 + (z - z_cg)^2),  Izz = sum m ((x - x_cg)^2 + y^2 + var_x),
+        Iyy = sum m ((x - x_cg)^2 + var_x + (z - z_cg)^2)
+    (mean squares about the centreline shifted to the CG height by the parallel-axis
+    theorem; Ixz neglected)."""
+    sp = item_spreads(geom, items, aileron)
+    m = sum(it["m"] for it in items)
+    z_cg = sum(it["m"] * s[0] for it, s in zip(items, sp)) / m
+    zz = [s[2] - 2 * z_cg * s[0] + z_cg ** 2 for s in sp]            # mean (z - z_cg)^2
+    xx = [(it["x"] - x_cg) ** 2 + s[3] for it, s in zip(items, sp)]
+    if axes == "y":
+        return sum(it["m"] * (a + b) for it, a, b in zip(items, xx, zz))
+    Ixx = sum(it["m"] * (s[1] + b) for it, s, b in zip(items, sp, zz))
+    Izz = sum(it["m"] * (a + s[1]) for it, s, a in zip(items, sp, xx))
     return Ixx, Izz
 
 
@@ -161,7 +248,7 @@ def conditions(geom, aero, perf):
 def _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
     """Derivatives at zero dihedral for each condition + Cl_beta per degree of dihedral."""
     import lateral
-    Ixx, Izz = inertia(geom, items, x_cg)
+    Ixx, Izz = inertia(geom, items, x_cg, aileron)
     out = []
     for name, V, CL, CD, cat, cfg in conditions(geom, aero, perf):
         lm = lateral.LateralModel(geom, atm, V, CL, rudder_cf, aileron, e=aero.e, dihedral_deg=0.0)
@@ -237,7 +324,7 @@ def longitudinal_modes(geom, aero, perf, tail, items, m, atm):
     Cmad = Cmq * deda
     out = dict(V=V, CL_alpha=CLa, Cm_q=Cmq, Cm_alphadot=Cmad, cases={})
     for name, h, x_cg in (("forward CG", tail["h_cg_fwd"], tail["x_cg_fwd"]), ("aft CG", tail["h_cg_aft"], tail["x_cg_aft"])):
-        Iyy = sum(it["m"] * ((it["x"] - x_cg) ** 2 + (geom.fus_h / 2) ** 2 / 3) for it in items)
+        Iyy = inertia(geom, items, x_cg, axes="y")
         Cma = -CLa * (tail["h_n"] - h)
         Za = -q * S * (CLa + CD) / m
         Ma = q * S * c * Cma / Iyy
