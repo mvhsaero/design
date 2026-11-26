@@ -28,7 +28,8 @@ Derivatives (per rad, wing area / span reference):
              theory with a lifting-line correction), fin 2 (z_v/b)^2 CY_b,v;
              Cn_p wing = -CL/8, fin -2 (l_v z_v / b^2) CY_b,v;
              CY_p fin = 2 (z_v/b) CY_b,v
-  yaw rate   Cn_r fin = 2 (l_v/b)^2 CY_b,v, wing -CD/4;
+  yaw rate   Cn_r fin = 2 (l_v/b)^2 CY_b,v, wing DATCOM 7.4.2.1
+             (Cn_r/CL^2) CL^2 + (Cn_r/CD0) CD0_wing (wing_yaw_damping);
              Cl_r wing = CL/4, fin -2 (l_v z_v / b^2) CY_b,v;
              CY_r fin = -2 (l_v/b) CY_b,v
   (CY_b,v = fin side-force slope WITHOUT sidewash for the rate terms)
@@ -70,9 +71,41 @@ def inertia(geom, items, x_cg):
 
 
 # ------------------------------------------------------------------ derivatives + modes
-def lateral_derivatives(lm, geom, aero, CL, CD, dihedral_deg):
-    """Nondimensional stability derivatives at one flight condition (lm: lateral.LateralModel)."""
+def wing_yaw_damping(geom, aero, CL, V, config="clean"):
+    """Wing yaw damping in the DATCOM 7.4.2.1 form (USAF Stability and Control DATCOM,
+    sec. 7.4.2.1; also Roskam, Airplane Design Part VI, eq. 10.83):
+        Cn_r,w = (Cn_r/CL^2) CL^2 + (Cn_r/CD0) CD0,w
+    with the WING's own profile drag CD0,w (strip sum of the section polars at this
+    condition, aero.drag 'wing_profile') - not the aircraft CD, whose fuselage, gear,
+    tail and nacelle drag act on or near the centreline and give no yaw damping.
+    Both parameters by strip theory on the actual planform (local dynamic pressure
+    q (1 + r y / V)^2 under a yaw rate r; the unswept, x_bar ~ 0 case of DATCOM
+    Figs. 7.4.2.1-8/-9, whose charts are not reproduced here):
+        Cn_r/CD0  = -(8 / (S b^2)) int_0^{b/2} c y^2 dy        (-1/3 rectangular)
+        Cn_r/CL^2 = -(8 / (S b^2)) (CDi/CL^2) int_0^{b/2} c (cl/CL) y^2 dy
+    the second with the lifting-line span loading cl(y) and the induced drag of each
+    strip cl(y) alpha_i, alpha_i = CDi/CL (uniform downwash; CL^2/(4 pi A e) for an
+    elliptic wing - the classical -CD_i/4)."""
     S, b = geom.S, geom.b
+    _, parts = aero.drag(CL, V, config=config)
+    w = aero._cfg(config)
+    cl_loc = CL * w.la + w.lb
+    k = -8.0 / (S * b ** 2)
+    I_c = float(np.sum(geom.chord * geom.y ** 2)) * geom.dy
+    I_cl = float(np.sum(geom.chord * cl_loc * geom.y ** 2)) * geom.dy
+    CD0w, CDi = float(parts["wing_profile"]), float(parts["induced"])
+    cnr_cd0 = k * I_c
+    cnr_cl2 = k * (CDi / CL ** 2) * I_cl / CL if CL > 1e-6 else 0.0
+    return dict(Cnr_wing=cnr_cl2 * CL ** 2 + cnr_cd0 * CD0w, Cnr_CL2=cnr_cl2, Cnr_CD0=cnr_cd0,
+                CD0_wing=CD0w, CDi=CDi)
+
+
+def lateral_derivatives(lm, geom, aero, CL, CD, dihedral_deg, Cnr_wing=None):
+    """Nondimensional stability derivatives at one flight condition (lm: lateral.LateralModel).
+    Cnr_wing: wing yaw damping (wing_yaw_damping); None = the clean-wing value at lm.V."""
+    S, b = geom.S, geom.b
+    if Cnr_wing is None:
+        Cnr_wing = wing_yaw_damping(geom, aero, CL, lm.V)["Cnr_wing"]
     a_w = aero.CL_alpha
     Fv = lm.Fb / lm.sig                                   # fin CY per rad of fin angle (no sidewash)
     lv, zv = lm.lv_b, lm.zv_b
@@ -82,7 +115,8 @@ def lateral_derivatives(lm, geom, aero, CL, CD, dihedral_deg):
     return dict(
         CYb=lm.cy_beta, Clb=lm.cl_beta, Cnb=lm.cn_beta, Clb_dihedral=lm.bd["cl_beta_dihedral"],
         CYp=2 * zv * Fv, Clp=clp_strip * (a_w / a0) + 2 * zv ** 2 * Fv, Cnp=-CL / 8 - 2 * lv * zv * Fv,
-        CYr=-2 * lv * Fv, Clr=CL / 4 - 2 * lv * zv * Fv, Cnr=2 * lv ** 2 * Fv - CD / 4)
+        CYr=-2 * lv * Fv, Clr=CL / 4 - 2 * lv * zv * Fv, Cnr=2 * lv ** 2 * Fv + Cnr_wing,
+        Cnr_wing=Cnr_wing)
 
 
 def modes(der, m, Ixx, Izz, rho, V, S, b):
@@ -116,9 +150,12 @@ def modes(der, m, Ixx, Izz, rho, V, S, b):
 
 
 def conditions(geom, aero, perf):
-    """(name, V, CL, CD, category) for loiter (Cat B) and approach (Cat C)."""
+    """(name, V, CL, CD, category, wing configuration) for loiter (Cat B, clean) and
+    approach (Cat C, landing flaps if any)."""
     lo, ap = perf["loiter"], perf["approach"]
-    return (("loiter", lo["V"], lo["CL"], lo["CD"], "B"), ("approach", ap["V"], ap["CL"], ap["CD"], "C"))
+    cfg_l = "landing" if aero.flaps is not None else "clean"
+    return (("loiter", lo["V"], lo["CL"], lo["CD"], "B", "clean"),
+            ("approach", ap["V"], ap["CL"], ap["CD"], "C", cfg_l))
 
 
 def _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
@@ -126,9 +163,11 @@ def _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
     import lateral
     Ixx, Izz = inertia(geom, items, x_cg)
     out = []
-    for name, V, CL, CD, cat in conditions(geom, aero, perf):
+    for name, V, CL, CD, cat, cfg in conditions(geom, aero, perf):
         lm = lateral.LateralModel(geom, atm, V, CL, rudder_cf, aileron, e=aero.e, dihedral_deg=0.0)
-        der = lateral_derivatives(lm, geom, aero, CL, CD, 0.0)
+        yd = wing_yaw_damping(geom, aero, CL, V, cfg)
+        der = lateral_derivatives(lm, geom, aero, CL, CD, 0.0, yd["Cnr_wing"])
+        der.update(Cnr_CL2=yd["Cnr_CL2"], Cnr_CD0=yd["Cnr_CD0"], CD0_wing=yd["CD0_wing"])
         k = lateral.body_derivatives(geom, 1.0)["cl_beta_dihedral"]          # per degree (linear)
         out.append((name, V, cat, der, k))
     return Ixx, Izz, out
