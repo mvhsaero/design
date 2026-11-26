@@ -109,7 +109,9 @@ def atmosphere():
 
 def throttle_cap_update(cap, perf, pt, W):
     """Smallest throttle cap meeting the takeoff roll, climb-rate target and
-    climb gradient (x margin). Thrust ~ duty^2, so cap *= sqrt(k_required)."""
+    climb gradient (x margin). Thrust ~ duty^2, so cap *= sqrt(k_required).
+    Sizes the cap only with P.throttle_policy 'min_cap'; otherwise evaluated at cap 1
+    to REPORT the throttle the binding normal-operation requirement needs."""
     ft = pt.full_throttle()
     V = V_GRID
     ok = (V >= perf["V_min"]) & (ft["T"] > 0.05 * ft["T"][0])
@@ -187,7 +189,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
         # ---- couplings
         W = m * G0
         if fast:
-            sv_new, eo_info = lateral.fin_engine_out_simple(geom, pt, perf["V_s"], atm)
+            sv_new, eo_info = lateral.fin_engine_out_simple(geom, pt, perf["V_s"], atm, perf=perf, W=W)
             sh_new = 0.0
         else:
             # rudder chord: the whole grid is compared once (at the freeze iteration);
@@ -220,7 +222,9 @@ def evaluate(x, combo, max_iter=200, fast=False):
             ctrl_choice = ctrl["choice"] if ctrl else None
             tail_choice = tail["choice"] if tail else None
             rudder_cf = (lat or {}).get("rudder_cf") or eo_info.get("rudder_cf")
-        cap_new = throttle_cap_update(cap, perf, pt, W)
+        # normal-operation throttle: no cap (P.throttle_policy 'full'); the FC limits only the live
+        # motor after a failure (lateral.engine_out_throttle). 'min_cap' = old all-mode cap
+        cap_new = throttle_cap_update(cap, perf, pt, W) if P.throttle_policy == "min_cap" else 1.0
         W_S = W / S
         V_C = design_cruise_speed(W_S, perf["V_max"])
         n_new = max(P.n_limit_maneuver,
@@ -308,7 +312,8 @@ def evaluate(x, combo, max_iter=200, fast=False):
         cons["endurance"] = bmf["endurance_margin"] - 1
     detail = dict(geom=geom, aero=aero, pt=pt, perf=perf, bmf=bmf, masses=masses,
                   winfo=winfo, esc=esc, battery=batt, atm=atm, p_av=p_av, V_C=V_C,
-                  throttle_cap=cap, engine_out=eo_info, lateral=lat, controls=ctrl, tail=tail,
+                  throttle_cap=cap, throttle_needed=throttle_cap_update(1.0, perf, pt, W) if cap >= 1.0 else cap,
+                  engine_out=eo_info, lateral=lat, controls=ctrl, tail=tail,
                   balance=bal, washout=washout, secs=secs, dynamics=dyn)
     return Result(True, m, tuple(x), combo, cons, detail, vs=float(perf["V_s_landing"]))
 

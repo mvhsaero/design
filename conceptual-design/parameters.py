@@ -83,7 +83,21 @@ d("climb_rate_target_ms", 2.5, "m/s", "DESIGN CHOICE",
   "Operational climb rate (~500 ft/min) for go-arounds, gusts and autopilot authority; "
   "stricter than the 300 ft/min regulatory minimum. Sizes the throttle cap")
 d("throttle_cap_margin", 1.05, "-", "DESIGN CHOICE",
-  "Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap")
+  "Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap "
+  "(throttle_policy 'min_cap'; with 'full' it only scales the reported throttle each requirement needs)")
+d("throttle_policy", "full", "-", "DESIGN CHOICE",
+  "Team decision 2026-11-26 (option c): 'full' = no throttle cap in normal operation (both motors full "
+  "throttle for takeoff, climb, balked landing, V_max); on a motor failure the flight controller (ESC "
+  "telemetry / rpm) limits the OPERATING motor to the engine-out throttle t_eo (smallest throttle meeting "
+  "oei_climb_gradient_min; pilots also brief 'throttle back on a motor failure'), and the fin/rudder is sized "
+  "to hold that thrust at V_mc. 'min_cap' = old behaviour: smallest cap meeting takeoff/climb x "
+  "throttle_cap_margin on both motors in every mode, fin sized at the capped thrust")
+d("oei_climb_gradient_min", 0.0, "-", "DESIGN CHOICE",
+  "One-engine-inoperative climb gradient the engine-out throttle t_eo must give at the best one-engine speed "
+  ">= V_mc (stopped prop + engine-out trim drag included). 0 = can hold altitude. Reference standard 14 CFR "
+  "23.67(a) (pre-amdt 64): a twin <= 6000 lb with V_SO <= 61 kt only has to DETERMINE its OEI gradient; "
+  "1.5% at 5000 ft for V_SO > 61 kt. If even full throttle cannot reach it, t_eo = 1 and the drift-down "
+  "gradient is reported and flagged - not a constraint (23.67 does not require it for this class)")
 d("v_min_ratio", 1.2, "-", "STANDARD",
   "Loiter/climb speeds >= 1.2 V_stall (14 CFR 23 speed margins; Raymer Ch.17)")
 d("v_liftoff_ratio", 1.1, "-", "RAYMER", "Raymer Sec. 17.8: V_TO = 1.1 V_stall")

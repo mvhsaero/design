@@ -51,23 +51,27 @@ RE_STEP = 10000
 # ------------------------------------------------------------------ fin section table
 @lru_cache(maxsize=256)
 def _fin_table(af_name, cf, re_key, d_max):
-    """cl and NeuralFoil confidence of the fin section over (rudder deflection,
-    alpha). Symmetric section: cl(a, -d) = -cl(-a, d), so only d >= 0 is run."""
+    """cl, cd and NeuralFoil confidence of the fin section over (rudder deflection,
+    alpha). Symmetric section: cl(a, -d) = -cl(-a, d), cd(a, -d) = cd(-a, d), so
+    only d >= 0 is run."""
     import aerosandbox as asb
     import neuralfoil as nf
     base = asb.Airfoil(af_name)
     ds = np.arange(0.0, d_max + 1e-9, 2.5)
     cl = np.zeros((len(ds), len(FIN_ALPHAS)))
     conf = np.zeros_like(cl)
+    cd = np.zeros_like(cl)
     for i, d in enumerate(ds):
         af = base if d == 0 else base.add_control_surface(deflection=float(d), hinge_point_x=1 - cf)
         r = nf.get_aero_from_coordinates(af.coordinates, alpha=FIN_ALPHAS, Re=float(re_key), model_size="xlarge")
         cl[i] = np.ravel(r["CL"])
+        cd[i] = np.ravel(r["CD"])
         conf[i] = np.ravel(r["analysis_confidence"])
     d_full = np.concatenate([-ds[:0:-1], ds])
     cl_full = np.vstack([-cl[:0:-1, ::-1], cl])
     conf_full = np.vstack([conf[:0:-1, ::-1], conf])
-    return d_full, cl_full, conf_full
+    cd_full = np.vstack([cd[:0:-1, ::-1], cd])
+    return d_full, cl_full, conf_full, cd_full
 
 
 class FinSection:
@@ -85,6 +89,7 @@ class FinSection:
         self.d = a[0]
         self._cl = (1 - w) * a[1] + w * b[1]
         self._cf = (1 - w) * a[2] + w * b[2]
+        self._cd = (1 - w) * a[3] + w * b[3]
         self.d_max = d_max
         self._prof = {}
         h = 2.5
@@ -101,7 +106,8 @@ class FinSection:
             i = max(i, 0)
             t = (alpha_deg - A[i]) / (A[i + 1] - A[i])           # (extrapolates in alpha if outside)
             pr = ((1 - t) * self._cl[:, i] + t * self._cl[:, i + 1],
-                  (1 - t) * self._cf[:, i] + t * self._cf[:, i + 1])
+                  (1 - t) * self._cf[:, i] + t * self._cf[:, i + 1],
+                  (1 - t) * self._cd[:, i] + t * self._cd[:, i + 1])
             if len(self._prof) > 4096:
                 self._prof.clear()
             self._prof[key] = pr
@@ -123,6 +129,11 @@ class FinSection:
 
     def conf(self, alpha_deg, d_deg):
         return float(self._lin(d_deg, self.d, self._profile(alpha_deg)[1]))
+
+    def cd(self, alpha_deg, d_deg):
+        """section profile drag (interpolated inside the table only - no extrapolation)"""
+        dq = min(max(float(d_deg), self.d[0]), self.d[-1])
+        return float(np.interp(dq, self.d, self._profile(alpha_deg)[2]))
 
     TRUST_BAND = 0.05      # confidence half-width of the soft trust threshold
 
@@ -266,9 +277,30 @@ def _solve(M, rhs):
 
 
 # ------------------------------------------------------------------ cases
-def engine_out_moments(geom, pt, atm, V, CL):
-    """Yaw and roll from one failed motor (the right one) at airspeed V."""
-    T_one = float(np.interp(V, V_GRID, pt.full_throttle()["T"])) / P.n_motors
+def one_motor_thrust(pt, throttle):
+    """Thrust vs V_GRID of the OPERATING motor alone at ESC duty `throttle` (the
+    other motor stopped: only one motor's current sags the battery). Memoized on pt."""
+    memo = pt.__dict__.setdefault("_one_motor_T", {})
+    key = round(float(throttle), 6)
+    if key not in memo:
+        from propulsion import Powertrain
+        p1 = Powertrain(pt.motor, pt.prop, pt.batt, pt.rho, pt.p_av_term * P.eta_bec, float(throttle))
+        p1.n_m = 1
+        memo[key] = p1.full_throttle()["T"]
+    return memo[key]
+
+
+def engine_out_throttle_default(pt):
+    """Live-motor throttle when no OEI throttle is given: the cap (throttle_policy
+    'min_cap', the cap applies in every mode) or full throttle."""
+    return pt.cap if P.throttle_policy == "min_cap" else 1.0
+
+
+def engine_out_moments(geom, pt, atm, V, CL, throttle=None):
+    """Yaw and roll from one failed motor (the right one) at airspeed V, live motor
+    at ESC duty `throttle` (None = engine_out_throttle_default)."""
+    t = engine_out_throttle_default(pt) if throttle is None else throttle
+    T_one = float(np.interp(V, V_GRID, one_motor_thrust(pt, t)))
     q = 0.5 * atm.rho * V ** 2
     A = math.pi * geom.prop_D ** 2 / 4
     D_dead = P.stopped_prop_dq_per_solidity * P.prop_solidity * A * q
@@ -289,13 +321,16 @@ def engine_out_moments(geom, pt, atm, V, CL):
                 Cn_T=N / Sb, Cl_T=L_roll / Sb, slipstream_dV=V_w - V, slipstream_k=k_ll)
 
 
-def engine_out_trim(geom, aero, pt, atm, V_s, aileron, rudder_cf, W, S_v=None):
-    """Engine-out trim: zero-sideslip bank toward the live (left) engine, <= 5 deg."""
-    V = P.vmc_ratio * V_s
+def engine_out_trim(geom, aero, pt, atm, V_s, aileron, rudder_cf, W, S_v=None, throttle=None, V=None, lm=None):
+    """Engine-out trim: zero-sideslip bank toward the live (left) engine, <= 5 deg.
+    Live motor at ESC duty `throttle` (None = engine_out_throttle_default), airspeed V
+    (None = V_mc = vmc_ratio V_s). lm: a prebuilt LateralModel at (V, S_v) to reuse."""
+    V = P.vmc_ratio * V_s if V is None else V
     q = 0.5 * atm.rho * V ** 2
     CL = W / (q * geom.S)
-    lm = LateralModel(geom, atm, V, CL, rudder_cf, aileron, S_v, e=aero.e)
-    mo = engine_out_moments(geom, pt, atm, V, CL)
+    if lm is None:
+        lm = LateralModel(geom, atm, V, CL, rudder_cf, aileron, S_v, e=aero.e)
+    mo = engine_out_moments(geom, pt, atm, V, CL, throttle)
     M = lm.matrix()
     lim = P.trim_aileron_max_frac
 
@@ -324,8 +359,93 @@ def engine_out_trim(geom, aero, pt, atm, V_s, aileron, rudder_cf, W, S_v=None):
     out = best[1]
     out.update(lm.check(out.pop("_beta"), out.pop("_cy"), full=True))
     out.update(V=V, CL=CL, **mo, cn_beta=lm.cn_beta, cy_beta=lm.cy_beta, cl_beta=lm.cl_beta,
-               S_v=lm.fg["S_v"], rudder_cf=rudder_cf)
+               S_v=lm.fg["S_v"], rudder_cf=rudder_cf,
+               throttle=engine_out_throttle_default(pt) if throttle is None else float(throttle))
+    out["CD_trim"] = engine_out_trim_drag(lm, out)
     return out
+
+
+def engine_out_trim_drag(lm, tr):
+    """Drag coefficient (wing area) of HOLDING the engine-out trim tr, on top of the
+    clean polar: induced drag of the fin's side force (lifting line, effective AR =
+    vtail_ar_eff_factor x geometric, Nita-Scholz e of the fin planform) plus the
+    rudder's profile-drag increment (NeuralFoil section cd at the trimmed fin angle and
+    section deflection, over the rudder span). Not included (both small at the
+    near-zero-sideslip trim): fuselage drag rise with sideslip ~ (1 - cos beta), and
+    the aileron's deflection / asymmetric-loading drag."""
+    from aerodynamics import oswald_inviscid
+    S, S_v, eta = lm.g.S, lm.fg["S_v"], lm.eta
+    A_eff = P.vtail_ar_eff_factor * P.ar_vtail
+    e_v = oswald_inviscid(A_eff, P.taper_vtail, 0.0, 1.0)
+    CDi_v = tr["CL_fin"] ** 2 / (math.pi * e_v * A_eff)
+    a = max(-FIN_ALPHAS[-1], min(FIN_ALPHAS[-1], tr["fin_alpha_deg"]))
+    d_sec = -tr["rudder_deg"]                               # section flap angle (sign: see check())
+    dcd = (lm.fin.cd(a, d_sec) - lm.fin.cd(a, 0.0)) * lm.f if math.isfinite(d_sec) else 0.0
+    return float(eta * S_v / S * (CDi_v + max(dcd, 0.0)))
+
+
+def oei_climb(geom, aero, pt, perf, atm, W, aileron, rudder_cf, throttle, S_v=None, trim_drag=True, _lms=None):
+    """One-engine-inoperative steady climb gradient (T_live - D - D_stopped_prop -
+    D_trim) / W at the best speed between V_mc and the all-engine V_max, live motor
+    at `throttle`. Returns (gradient, speed). Coarse 1 m/s speed grid + parabolic
+    refinement of the best point."""
+    V_mc = P.vmc_ratio * perf["V_s"]
+    V_hi = max(float(perf["V_max"]), V_mc + 1.0)
+    Vs = np.unique(np.concatenate([[V_mc], np.arange(math.ceil(V_mc), V_hi, 1.0)]))
+    T1 = one_motor_thrust(pt, throttle)
+    A = math.pi * geom.prop_D ** 2 / 4
+    lms = {} if _lms is None else _lms
+    grad = []
+    for V in Vs:
+        q = 0.5 * atm.rho * V ** 2
+        D = float(np.interp(V, V_GRID, perf["D_curve"])) + P.stopped_prop_dq_per_solidity * P.prop_solidity * A * q
+        if trim_drag:
+            if V not in lms:
+                lms[V] = LateralModel(geom, atm, V, W / (q * geom.S), rudder_cf, aileron, S_v, e=aero.e)
+            tr = engine_out_trim(geom, aero, pt, atm, perf["V_s"], aileron, rudder_cf, W, S_v, throttle, V, lms[V])
+            D += q * geom.S * tr["CD_trim"]
+        grad.append((float(np.interp(V, V_GRID, T1)) - D) / W)
+    grad = np.array(grad)
+    k = int(np.argmax(grad))
+    if 0 < k < len(Vs) - 1:                                   # parabola through the best 3 points
+        y0, y1, y2 = grad[k - 1:k + 2]
+        den = y0 - 2 * y1 + y2
+        if den < 0:
+            s = 0.5 * (y0 - y2) / den
+            return float(y1 - 0.25 * (y0 - y2) * s), float(Vs[k] + s * (Vs[k + 1] - Vs[k]))
+    return float(grad[k]), float(Vs[k])
+
+
+def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=None, trim_drag=True):
+    """Engine-out throttle t_eo the flight controller allows the operating motor: the
+    smallest that gives oei_climb_gradient_min at the best one-engine speed (bisection;
+    the gradient rises with throttle). If full throttle cannot, t_eo = 1 and the
+    drift-down gradient is reported (flag, not a constraint - see the parameter).
+    throttle_policy 'min_cap': t_eo = the all-mode cap (old behaviour)."""
+    lms = {}
+    f = lambda t: oei_climb(geom, aero, pt, perf, atm, W, aileron, rudder_cf, t, S_v, trim_drag, lms)
+    g_req = P.oei_climb_gradient_min
+    if P.throttle_policy == "min_cap":
+        t = pt.cap
+        g, V = f(t)
+        g1 = g
+    else:
+        g1, V1 = f(1.0)
+        if g1 < g_req:
+            t, g, V = 1.0, g1, V1
+        else:
+            lo, hi = 0.15, 1.0
+            g_lo = f(lo)[0]
+            if g_lo >= g_req:
+                hi = lo
+            else:
+                for _ in range(12):                           # ~2e-4 in throttle
+                    mid = 0.5 * (lo + hi)
+                    lo, hi = (mid, hi) if f(mid)[0] < g_req else (lo, mid)
+            t = hi
+            g, V = f(t)
+    return dict(throttle=float(t), gradient=float(g), V=float(V), gradient_full_throttle=float(g1),
+                gradient_min=g_req, meets_gradient=bool(g >= g_req - 1e-6), V_mc=P.vmc_ratio * perf["V_s"])
 
 
 def crosswind_trim(geom, aero, atm, V_s_landing, aileron, rudder_cf, W):
@@ -349,12 +469,12 @@ def crosswind_trim(geom, aero, atm, V_s_landing, aileron, rudder_cf, W):
                 phi_deg=math.degrees(math.asin(max(-1.0, min(1.0, s)))), aileron_frac=float(u), **ck)
 
 
-def _smallest_fin(geom, aero, pt, atm, V_s, aileron, cf, W, eo_now):
+def _smallest_fin(geom, aero, pt, atm, V_s, aileron, cf, W, eo_now, throttle=None):
     """Smallest fin area whose best engine-out trim stays inside the trusted rudder
     throw: bisection on log S_v, started from a tight bracket around the secant
     estimate S_v x ratio (robust where the best trim jumps between bank/sideslip
     basins, which a plain 'S_v x ratio' update cannot follow)."""
-    f = lambda Sv: engine_out_trim(geom, aero, pt, atm, V_s, aileron, cf, W, S_v=Sv)["ratio"] - 1.0
+    f = lambda Sv: engine_out_trim(geom, aero, pt, atm, V_s, aileron, cf, W, S_v=Sv, throttle=throttle)["ratio"] - 1.0
     S_est = geom.vtail.S * max(eo_now["ratio"], 0.05)
     lo, hi = S_est / 1.03, S_est * 1.03
     flo, fhi = f(lo), f(hi)
@@ -378,12 +498,19 @@ def _smallest_fin(geom, aero, pt, atm, V_s, aileron, cf, W, eo_now):
 def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
     """Fin area the coupled engine-out trim needs (S_v * rudder ratio: the fin
     side force needed is ~ fixed, the fin's capacity scales with its area),
-    best rudder chord fraction, crosswind check and lateral constraints."""
+    best rudder chord fraction, crosswind check and lateral constraints.
+    The live motor runs at the engine-out throttle t_eo (engine_out_throttle, with
+    the current fin's trim drag), so the fin holds THAT thrust at V_mc."""
     a = ctrl["aileron"] if ctrl else None
     grid = (rudder_cf,) if rudder_cf else P.rudder_cf_grid
+    oei = None
+    if P.engine_out_sizing:
+        cf_ref = rudder_cf or P.rudder_cf_grid[len(P.rudder_cf_grid) // 2]
+        oei = engine_out_throttle(geom, aero, pt, perf, atm, W, a, cf_ref)
+    t_eo = oei["throttle"] if oei else None
     best = None
     for cf in grid:
-        eo = engine_out_trim(geom, aero, pt, atm, perf["V_s"], a, cf, W) if P.engine_out_sizing else None
+        eo = engine_out_trim(geom, aero, pt, atm, perf["V_s"], a, cf, W, throttle=t_eo) if P.engine_out_sizing else None
         need = geom.vtail.S * max(eo["ratio"], 0.05) if eo else 0.0      # (ranking estimate)
         xw = crosswind_trim(geom, aero, atm, perf["V_s_landing"], a, cf, W)
         key = (max(xw["ratio"], 1.0), need)        # crosswind-capable first, then the smallest fin
@@ -391,7 +518,9 @@ def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
             best = (key, need, cf, eo, xw)
     _, sv_need, cf, eo, xw = best
     if eo:
-        sv_need = _smallest_fin(geom, aero, pt, atm, perf["V_s"], a, cf, W, eo)
+        sv_need = _smallest_fin(geom, aero, pt, atm, perf["V_s"], a, cf, W, eo, t_eo)
+        eo.update(throttle_eo=oei["throttle"], oei_gradient=oei["gradient"], oei_V=oei["V"],
+                  oei_gradient_full_throttle=oei["gradient_full_throttle"], oei_meets_gradient=oei["meets_gradient"])
     lm = LateralModel(geom, atm, perf["loiter"]["V"], perf["loiter"]["CL"], cf, a, e=aero.e)
     lim = P.trim_aileron_max_frac
     cons = dict(
@@ -400,7 +529,7 @@ def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
         engine_out_aileron=(1 - abs(eo["aileron_frac"]) / lim) if (a and eo) else 0.0,
         cn_beta=lm.cn_beta / max(abs(lm.bd["cn_beta_fus"]), 1e-6),
     )
-    info = dict(rudder_cf=cf, sv_needed=sv_need, engine_out=eo, crosswind=xw,
+    info = dict(rudder_cf=cf, sv_needed=sv_need, engine_out=eo, crosswind=xw, oei=oei,
                 derivatives=dict(cn_beta=lm.cn_beta, cy_beta=lm.cy_beta, cl_beta=lm.cl_beta,
                                  cn_beta_fus=lm.bd["cn_beta_fus"], cl_beta_wing=lm.bd["cl_beta_wing"],
                                  cl_beta_height=lm.bd["cl_beta_height"], cl_beta_dihedral=lm.bd["cl_beta_dihedral"],
@@ -444,12 +573,15 @@ def rudder_section_cl(re, cf, d_max, conf_min, step=10000):
     return (1 - w) * a[0] + w * b[0], (1 - w) * a[1] + w * b[1]
 
 
-def fin_engine_out_simple(geom, pt, V_s, atm, cf_fixed=None):
-    """Screening only: rudder alone holds the engine-out yaw, no sideslip."""
+def fin_engine_out_simple(geom, pt, V_s, atm, cf_fixed=None, perf=None, W=None):
+    """Screening only: rudder alone holds the engine-out yaw, no sideslip. Live motor
+    at the engine-out throttle without trim drag (perf, W given) or the default."""
     if not P.engine_out_sizing:
         return 0.0, {}
     V_mc = P.vmc_ratio * V_s
-    T_one = float(np.interp(V_mc, V_GRID, pt.full_throttle()["T"])) / P.n_motors
+    t_eo = (engine_out_throttle(geom, None, pt, perf, atm, W, None, None, trim_drag=False)["throttle"]
+            if perf is not None and W is not None else engine_out_throttle_default(pt))
+    T_one = float(np.interp(V_mc, V_GRID, one_motor_thrust(pt, t_eo)))
     N = T_one * geom.y_eng
     q = 0.5 * atm.rho * V_mc ** 2
     taf = airfoil(P.tail_airfoil)
@@ -460,6 +592,6 @@ def fin_engine_out_simple(geom, pt, V_s, atm, cf_fixed=None):
     a2 = float(taf.cl_alpha(re_v))
     a_v = lift_slope_3d(P.vtail_ar_eff_factor * P.ar_vtail, a2)
     dCL = cl2d * (a_v / a2) * P.rudder_span_frac
-    info = dict(V_mc=V_mc, T_one=T_one, yaw_moment=N, rudder_cf=cf_r, rudder_cl2d=cl2d,
+    info = dict(V_mc=V_mc, T_one=T_one, throttle_eo=t_eo, yaw_moment=N, rudder_cf=cf_r, rudder_cl2d=cl2d,
                 rudder_defl_usable=d_use, dCL_fin=dCL)
     return N / (q * geom.l_t * max(dCL, 1e-3)), info
