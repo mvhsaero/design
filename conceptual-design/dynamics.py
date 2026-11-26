@@ -206,15 +206,81 @@ def lateral_derivatives(lm, geom, aero, CL, CD, dihedral_deg, Cnr_wing=None):
         Cnr_wing=Cnr_wing)
 
 
-def modes(der, m, Ixx, Izz, rho, V, S, b):
+def state_matrix(der, m, Ixx, Izz, rho, V, S, b):
+    """A of x' = A x, x = [beta, p, r, phi] (module docstring)."""
     q = 0.5 * rho * V ** 2
     Yb, Yp, Yr = q * S * der["CYb"] / m, q * S * b * der["CYp"] / (2 * m * V), q * S * b * der["CYr"] / (2 * m * V)
     Lb, Lp, Lr = q * S * b * der["Clb"] / Ixx, q * S * b ** 2 * der["Clp"] / (2 * V * Ixx), q * S * b ** 2 * der["Clr"] / (2 * V * Ixx)
     Nb, Np, Nr = q * S * b * der["Cnb"] / Izz, q * S * b ** 2 * der["Cnp"] / (2 * V * Izz), q * S * b ** 2 * der["Cnr"] / (2 * V * Izz)
-    A = np.array([[Yb / V, Yp / V, Yr / V - 1, G0 / V],
-                  [Lb, Lp, Lr, 0.0],
-                  [Nb, Np, Nr, 0.0],
-                  [0.0, 1.0, 0.0, 0.0]])
+    return np.array([[Yb / V, Yp / V, Yr / V - 1, G0 / V],
+                     [Lb, Lp, Lr, 0.0],
+                     [Nb, Np, Nr, 0.0],
+                     [0.0, 1.0, 0.0, 0.0]])
+
+
+def roll_entry(der, m, Ixx, Izz, rho, V, S, b, cat, dutch_period=math.inf):
+    """Sideslip excursion in a rudder-pedals-free roll entry with a step aileron input
+    (Cl_da, Cn_da = adverse yaw), MIL-F-8785C 3.3.2.4: the sideslip increment within
+    2 s or half a Dutch-roll period (whichever is greater), divided by k = (bank
+    reached in the 3.3.4 roll-performance time) / (required bank), must not exceed
+    roll_entry_beta_max_deg (Level 1, Cat B and C). The step is the one that just
+    meets the roll requirement (k ~ 1, from the linear response to full aileron), and
+    the response is integrated (RK4) with the bank term g/V sin(phi) kept nonlinear -
+    the linear g/V phi would overstate the bank-induced slip at the large bank angles
+    a 60-deg roll entry reaches. Returns dict(dbeta_deg, k, u, ratio, margin = 1 - ratio)."""
+    q = 0.5 * rho * V ** 2
+    A = state_matrix(der, m, Ixx, Izz, rho, V, S, b)
+    B = np.array([0.0, q * S * b * der["Cl_da"] / Ixx, q * S * b * der["Cn_da"] / Izz, 0.0])
+    phi_req, t_req = P.roll_perf_B if cat == "B" else P.roll_perf_C
+    t_win = max(P.roll_entry_window_s, 0.5 * dutch_period if math.isfinite(dutch_period) else 0.0)
+    t_end = max(t_win, t_req)
+    fail = dict(dbeta_deg=math.inf, k=0.0, u=1.0, ratio=10.0, margin=-9.0, window_s=t_win)
+    # linear response to full aileron (modal closed form) -> k of full aileron
+    lam, Vm = np.linalg.eig(A)
+    if np.max(lam.real) * t_end > 20:
+        return fail
+    c = np.linalg.solve(Vm, B.astype(complex))
+    lam_s = np.where(np.abs(lam) < 1e-9, 1.0, lam)
+    g = np.where(np.abs(lam) < 1e-9, t_req, (np.exp(lam * t_req) - 1) / lam_s)
+    k_full = float(np.real(Vm[3] @ (c * g))) / math.radians(phi_req)
+    if k_full <= 1e-9:
+        return fail
+    u = min(1.0, 1.0 / k_full)                              # the step that just meets the roll requirement
+    # RK4 with the bank term g/V sin(phi) (plain floats: ~200 steps, dt << roll-mode time constant)
+    a = [[float(A[i, j]) for j in range(4)] for i in range(4)]
+    gV = a[0][3]
+    a[0][3] = 0.0
+    bu = [float(B[i]) * u for i in range(4)]
+
+    def f(x):
+        return [a[i][0] * x[0] + a[i][1] * x[1] + a[i][2] * x[2] + bu[i] + (gV * math.sin(x[3]) if i == 0 else 0.0)
+                for i in range(4)]
+    n = 200
+    dt = t_end / n
+    x = [0.0, 0.0, 0.0, 0.0]
+    dbeta, phi_at, t = 0.0, None, 0.0
+    for _ in range(n):
+        k1 = f(x)
+        k2 = f([x[i] + 0.5 * dt * k1[i] for i in range(4)])
+        k3 = f([x[i] + 0.5 * dt * k2[i] for i in range(4)])
+        k4 = f([x[i] + dt * k3[i] for i in range(4)])
+        x_new = [x[i] + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) for i in range(4)]
+        if not all(math.isfinite(v) for v in x_new) or abs(x_new[0]) > 10:
+            return fail
+        if phi_at is None and t + dt >= t_req - 1e-12:
+            w = (t_req - t) / dt
+            phi_at = x[3] + w * (x_new[3] - x[3])
+        x, t = x_new, t + dt
+        if t <= t_win + 1e-12:
+            dbeta = max(dbeta, abs(x[0]))
+    k = (phi_at if phi_at is not None else x[3]) / math.radians(phi_req)
+    dbeta = math.degrees(dbeta)
+    ratio = min(dbeta / (P.roll_entry_beta_max_deg * max(k, 1e-9)), 10.0)
+    return dict(dbeta_deg=dbeta, k=k, u=u, ratio=ratio, margin=1 - ratio, window_s=t_win)
+
+
+def modes(der, m, Ixx, Izz, rho, V, S, b):
+    A = state_matrix(der, m, Ixx, Izz, rho, V, S, b)
     ev = np.linalg.eigvals(A)
     cplx = [e for e in ev if abs(e.imag) > 1e-6]
     real = sorted([e.real for e in ev if abs(e.imag) <= 1e-6])
@@ -254,7 +320,8 @@ def _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
         lm = lateral.LateralModel(geom, atm, V, CL, rudder_cf, aileron, e=aero.e, dihedral_deg=0.0)
         yd = wing_yaw_damping(geom, aero, CL, V, cfg)
         der = lateral_derivatives(lm, geom, aero, CL, CD, 0.0, yd["Cnr_wing"])
-        der.update(Cnr_CL2=yd["Cnr_CL2"], Cnr_CD0=yd["Cnr_CD0"], CD0_wing=yd["CD0_wing"])
+        der.update(Cnr_CL2=yd["Cnr_CL2"], Cnr_CD0=yd["Cnr_CD0"], CD0_wing=yd["CD0_wing"],
+                   Cl_da=lm.cl_a, Cn_da=lm.cn_a)
         k = lateral.body_derivatives(geom, 1.0)["cl_beta_dihedral"]          # per degree (linear)
         out.append((name, V, cat, der, k))
     return Ixx, Izz, out
@@ -273,6 +340,12 @@ def _modes_at(base, m, atm, geom, dihedral_deg):
                                    md["dutch_roll_zeta_omega"] / P.dutch_roll_zeta_omega_min) - 1,
                   margin_spiral=(1.0 if md["spiral_stable"] else min(md["spiral_t2"] / t2_req - 1, 1.0)),
                   margin_roll=tau_max / max(md["roll_tau"], 1e-6) - 1)
+        if der.get("Cl_da", 0.0) > 0:
+            re_ = roll_entry(der, m, Ixx, Izz, atm.rho, V, geom.S, geom.b, cat, md["dutch_roll_period"])
+            md.update(roll_entry_dbeta_deg=re_["dbeta_deg"], roll_entry_k=re_["k"], roll_entry_aileron=re_["u"],
+                      margin_roll_entry=re_["margin"])
+        else:
+            md.update(margin_roll_entry=0.0)
         res[name] = md
     return dict(Ixx=Ixx, Izz=Izz, dihedral_deg=dihedral_deg, cases=res)
 
@@ -302,6 +375,55 @@ def size_dihedral(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
         mid = 0.5 * (lo + hi)
         lo, hi = (mid, hi) if worst(mid)[0] < 0 else (lo, mid)
     return hi, worst(hi)[1]
+
+
+# ------------------------------------------------------------------ fin lower bound
+def fin_min_roll_entry(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron, dihedral_deg):
+    """Smallest fin area whose roll-entry sideslip excursion (roll_entry, MIL-F-8785C
+    3.3.2.4) is met at every condition, at the current dihedral and inertia. This is
+    the requirement that bounds the fin from below when engine-out does not (a
+    smaller fin: less weathercock stiffness against the aileron adverse yaw; at
+    Cn_beta < 0 the sideslip diverges). Bisection on log S_v. Returns (S_v, margin at
+    the current fin)."""
+    import lateral
+    if aileron is None:
+        return 0.0, 0.0
+    Ixx, Izz = inertia(geom, items, x_cg, aileron)
+
+    def margin(Sv):
+        w = 1.0
+        for name, V, CL, CD, cat, cfg in conditions(geom, aero, perf):
+            lm = lateral.LateralModel(geom, atm, V, CL, rudder_cf, aileron, S_v=Sv, e=aero.e,
+                                      dihedral_deg=dihedral_deg)
+            yd = wing_yaw_damping(geom, aero, CL, V, cfg)
+            der = lateral_derivatives(lm, geom, aero, CL, CD, dihedral_deg, yd["Cnr_wing"])
+            der.update(Cl_da=lm.cl_a, Cn_da=lm.cn_a)
+            md = modes(der, m, Ixx, Izz, atm.rho, V, geom.S, geom.b)
+            w = min(w, roll_entry(der, m, Ixx, Izz, atm.rho, V, geom.S, geom.b, cat, md["dutch_roll_period"])["margin"])
+        return w
+    S0 = geom.vtail.S
+    m0 = margin(S0)
+    # bracket around the current fin (the sizing loop moves it a little each iteration), then bisect
+    lo, hi, f_lo, f_hi = S0, S0, m0, m0
+    for _ in range(24):
+        if f_lo < 0 <= f_hi:
+            break
+        if f_hi < 0:
+            lo, f_lo = hi, f_hi
+            hi *= 1.1
+            f_hi = margin(hi)
+        else:
+            hi, f_hi = lo, f_lo
+            lo /= 1.1
+            f_lo = margin(lo)
+            if lo < S0 / 50:                                  # nothing bounds the fin here
+                return lo, m0
+    else:
+        return hi, m0
+    for _ in range(7):                                        # 10 % -> < 0.1 %
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if margin(mid) < 0 else (lo, mid)
+    return hi, m0
 
 
 # ------------------------------------------------------------------ longitudinal

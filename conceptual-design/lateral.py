@@ -6,13 +6,14 @@ sideslip beta, bank phi, aileron and rudder as the unknowns - the way the
 aircraft actually holds an engine failure or a crosswind - instead of sizing
 each surface on its own.
 
-  Engine-out  : V_mc = 1.2 V_s, live motor at full capped thrust, dead prop
+  Engine-out  : V_mc = 1.2 V_s, live motor at the engine-out throttle, dead prop
                 stopped (Raymer stopped-prop drag), live-prop slipstream adds
                 lift on its wing (actuator disk). Zero-sideslip bank toward the
                 live engine, at most 5 deg (14 CFR 23.149); beyond that 5 deg
-                with sideslip. Sizes the fin (never below the Raymer
-                tail-volume value, kept for the unmodelled Dutch-roll/spiral
-                damping) and checks the aileron left over.
+                with sideslip (t_eo: engine_out_throttle, OEI gradient).
+                Sizes the fin (with the roll-entry sideslip excursion,
+                dynamics.fin_min_roll_entry; the Raymer tail-volume floor is
+                only a switch, P.vtail_volume_floor) and checks the aileron left over.
   Crosswind   : steady sideslip into a 90-deg crosswind, the site wind (log
                 profile) never below 0.2 V_SO (14 CFR 23.233): at the decrab
                 height at approach speed and at touchdown (wing height, touchdown

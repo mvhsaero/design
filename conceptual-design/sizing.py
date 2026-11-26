@@ -52,7 +52,7 @@ CONS_KEYS = ("takeoff_roll_grass", "takeoff_roll_pavement", "landing_roll_grass"
              "esc_available", "motor_station", "spar_fits", "tip_reynolds", "roll_helix",
              "elevator_authority", "crosswind_rudder", "crosswind_aileron", "engine_out_aileron",
              "cn_beta", "dutch_roll", "spiral", "roll_mode", "short_period", "phugoid", "stall_speed", "brake_fits", "nose_gear_fits",
-             "prop_data_range", "converged", "wind_penetration")
+             "prop_data_range", "converged", "wind_penetration", "roll_entry_sideslip")
 N_CONS = len(CONS_KEYS)   # constraints for a continuous battery (+1 endurance for a real pack)
 
 
@@ -216,6 +216,11 @@ def evaluate(x, combo, max_iter=200, fast=False):
             dih_new, dyn = dynamics.size_dihedral(geom, aero, perf, atm, m, items, bal["x_cg"],
                                                   lat["rudder_cf"], ctrl["aileron"] if ctrl else None)
             dyn["longitudinal"] = dynamics.longitudinal_modes(geom, aero, perf, tail, items, m, atm)
+            # fin lower bound from the roll-entry sideslip excursion (MIL-F-8785C 3.3.2.4)
+            sv_re, _ = dynamics.fin_min_roll_entry(geom, aero, perf, atm, m, items, bal["x_cg"], lat["rudder_cf"],
+                                                   ctrl["aileron"] if ctrl else None, geom.dihedral_deg)
+            dyn["sv_roll_entry"] = sv_re
+            sv_new = float(np.clip(max(sv_new, sv_re), 0.5 * geom.vtail.S, 2.0 * geom.vtail.S))
             x_qc_new = bal["x_qc_target"]
             trim = dict(h=tail["h_cg_fwd"], c_lt=geom.wing.mac / geom.l_t)
         if it == FREEZE_IT - 1:
@@ -307,6 +312,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
         prop_data_range=0.0 if not st["rpm_limited"] else -1.0,
         converged=0.0 if converged else -1.0,
         wind_penetration=min(lc.get("wind_penetration", 0.0), 1.0),
+        roll_entry_sideslip=min(min(c["margin_roll_entry"] for c in dyn["cases"].values()), 1.0) if dyn else 0.0,
     )
     assert tuple(cons) == CONS_KEYS
     if not rubber:

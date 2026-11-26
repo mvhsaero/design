@@ -180,7 +180,17 @@ d("wing_taper_bounds", (0.35, 1.0), "-", "DESIGN CHOICE",
   "Taper range the optimizer may use (tip chord / root chord); tip Reynolds number and the stall location "
   "are the constraints that actually limit it")
 d("tail_cht", 0.50, "-", "RAYMER", "Raymer Table 6.4 homebuilt horizontal tail volume coefficient")
-d("tail_cvt", 0.04, "-", "RAYMER", "Raymer Table 6.4 homebuilt vertical tail volume coefficient")
+d("tail_cvt", 0.04, "-", "RAYMER",
+  "Raymer Table 6.4 homebuilt vertical tail volume coefficient (starting fin before the lateral requirements are "
+  "evaluated; a floor only with vtail_volume_floor)")
+d("vtail_volume_floor", False, "-", "DESIGN CHOICE",
+  "True = the fin is never smaller than the Raymer tail-volume value (tail_cvt). Off: the floor was kept only "
+  "because Dutch roll and spiral were not modelled; dynamics.py now models them, and a reviewer probe (fin 0.8x / "
+  "0.5x / 0.3x, dihedral re-sized 5.5 -> 2.4 -> 0.7 deg) RAISED the Dutch-roll margin and kept the spiral and "
+  "Cn_beta > 0. The modelled requirements that bound the fin from below are the engine-out trim at V_mc "
+  "(lateral.fin_requirements) and the roll-entry sideslip excursion (MIL-F-8785C 3.3.2.4, "
+  "dynamics.fin_min_roll_entry), which also keeps Cn_beta > 0; the site crosswind gets EASIER with a smaller fin "
+  "(less weathercocking for the rudder to hold). Kept as a switch for trade studies")
 d("ar_htail", 4.0, "-", "RAYMER", "Raymer Table 4.3 horizontal tail aspect ratio 3-5")
 d("taper_htail", 0.6, "-", "RAYMER", "Raymer Table 4.3 tail taper 0.3-0.6")
 d("ar_vtail", 1.6, "-", "RAYMER", "Raymer Table 4.3 vertical tail aspect ratio 1.3-2.0")
@@ -293,6 +303,16 @@ d("spiral_t2_min_C_s", 12.0, "s", "STANDARD",
   "MIL-F-8785C Level 1, Cat C (approach/landing): spiral time to double amplitude >= 12 s")
 d("roll_tau_max_B_s", 1.4, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat B: roll-mode time constant <= 1.4 s")
 d("roll_tau_max_C_s", 1.0, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat C: roll-mode time constant <= 1.0 s")
+d("roll_entry_beta_max_deg", 10.0, "deg", "STANDARD",
+  "MIL-F-8785C 3.3.2.4 sideslip excursions, Level 1, Cat B and C: in a rudder-pedals-free roll entry with a "
+  "step aileron input, (adverse) sideslip increment / k <= 10 deg, k = commanded / required roll performance "
+  "(3.3.4). Bounds the fin from below (dynamics.fin_min_roll_entry); proverse-sideslip limit not checked")
+d("roll_entry_window_s", 2.0, "s", "STANDARD",
+  "MIL-F-8785C 3.3.2.4: sideslip measured within 2 s or one half-period of the Dutch roll, whichever is greater")
+d("roll_perf_B", (60.0, 1.7), "(deg, s)", "STANDARD",
+  "MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat B: bank change 60 deg in 1.7 s (defines k for 3.3.2.4)")
+d("roll_perf_C", (30.0, 1.3), "(deg, s)", "STANDARD",
+  "MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat C: bank change 30 deg in 1.3 s (defines k for 3.3.2.4)")
 d("balked_landing_gradient_min", 0.033, "-", "STANDARD",
   "14 CFR 23.77(a) (pre-amdt 64): balked-landing climb gradient >= 3.3% in landing configuration")
 
