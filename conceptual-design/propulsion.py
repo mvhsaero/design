@@ -117,7 +117,7 @@ class Powertrain:
         m = self.motor
         omega = 2 * math.pi * n
         Q = Ps / np.maximum(omega, 1e-9)
-        I = Q / m.kt + m.io
+        I = Q / m.kt + m.io_at(omega)
         Vm = I * m.rm + omega / m.kv_rad
         return I, Vm
 
@@ -149,26 +149,35 @@ class Powertrain:
         m, b = self.motor, self.batt
         omega = 2 * math.pi * self.n
         q_prop = self.Ps_tab / omega
+        io = m.io_at(omega)
         v_term = np.full(V_GRID.shape, b.v_nom)
+        last = len(self.n) - 1
         for _ in range(6):
             vm = self.cap * P.eta_esc * v_term
-            q_mot = m.kt * ((vm[:, None] - omega[None, :] / m.kv_rad) / m.rm - m.io)
+            q_mot = m.kt * ((vm[:, None] - omega[None, :] / m.kv_rad) / m.rm - io[None, :])
             g = q_mot - q_prop                                  # decreasing in n
-            # first sign change -> root
+            # first sign change -> root. No sign change = the motor could still spin the prop faster than
+            # the prop data reaches: clamp at the top of the data (thrust under-predicted -> conservative)
+            # and flag it (rpm_limited) instead of letting argmax fall back to the bottom of the table.
             neg = g < 0
-            idx = np.clip(np.argmax(neg, axis=1), 1, len(self.n) - 1)
+            has_root = neg.any(axis=1)
+            idx = np.where(has_root, np.clip(np.argmax(neg, axis=1), 1, last), last)
             r = np.arange(len(V_GRID))
             g0, g1 = g[r, idx - 1], g[r, idx]
-            w = np.clip(g0 / np.where(g0 != g1, g0 - g1, 1.0), 0, 1)
+            w = np.where(has_root, np.clip(g0 / np.where(g0 != g1, g0 - g1, 1.0), 0, 1), 1.0)
             n_op = self.n[idx - 1] + w * (self.n[idx] - self.n[idx - 1])
             T = self.T_tab[r, idx - 1] + w * (self.T_tab[r, idx] - self.T_tab[r, idx - 1])
             Ps = self.Ps_tab[r, idx - 1] + w * (self.Ps_tab[r, idx] - self.Ps_tab[r, idx - 1])
-            I = (vm - 2 * math.pi * n_op / m.kv_rad) / m.rm
-            p_term = self.n_m * vm * I / P.eta_esc + self.p_av_term
+            w_op = 2 * math.pi * n_op
+            # motor current: from the voltage equation at the torque-balance speed; at the clamp, from the
+            # torque the prop actually absorbs there (the ESC/motor deliver only what the prop takes)
+            I = np.where(has_root, (vm - w_op / m.kv_rad) / m.rm, Ps / w_op / m.kt + m.io_at(w_op))
+            v_mot = np.where(has_root, vm, I * m.rm + w_op / m.kv_rad)   # clamp: the voltage that point needs
+            p_term = self.n_m * v_mot * I / P.eta_esc + self.p_av_term
             Ib = p_term / v_term
             v_new = b.v_nom - Ib * b.r_int
             v_term = 0.5 * v_term + 0.5 * np.maximum(v_new, 0.3 * b.v_nom)
-        rpm_limited = ~neg.any(axis=1)          # prop data ran out before torque balance
+        rpm_limited = ~has_root                 # prop data ran out before torque balance
         p_chem = b.v_nom * Ib
         self._ft = dict(T=self.n_m * T, P_shaft=self.n_m * Ps, I_motor=I, I_batt=Ib,
                         P_chem=p_chem, v_term=v_term, rpm=60 * n_op, rpm_limited=rpm_limited,

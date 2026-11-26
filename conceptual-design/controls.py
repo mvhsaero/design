@@ -650,27 +650,63 @@ def elevator_trim(tail_af_name, cf, CLt_req, alpha_t_rad, re_t, a_t, a2t):
     return sgn * P.elevator_max_deg, prev[2], False
 
 
-def elevator_trim_drag(geom, aero, tail, CL, V, config):
-    """Extra drag (CD on the wing area) of flying trimmed at the FORWARD CG:
-    stabilizer profile drag with the elevator deflected (minus the cl = 0 tail drag
-    already in Aero.drag) + the stabilizer's induced drag."""
+def elevator_trim_drag(geom, aero, tail, CL, V, config, h=None, n_profile=8):
+    """Extra drag (CD on the wing area) of flying TRIMMED at the CG h (fraction of MAC; None = the FORWARD
+    CG tail["h_cg_fwd"]) compared with Aero.drag, which lets the wing carry all the lift with the tail at
+    cl = 0:
+      - stabilizer profile drag with the elevator deflected (minus the cl = 0 tail drag already in Aero.drag),
+      - stabilizer induced drag,
+      - the WING's extra drag from carrying the tail load: total CL = CL_w + eta_t CL_t S_h/S, so a download
+        (CL_t < 0) makes the wing fly at CL_w = CL - eta_t CL_t S_h/S > CL - its induced and profile drag at
+        CL_w from the same lifting line / strip polars (Aero.drag at CL_w minus at CL).
+    Scalars in -> floats out. Arrays (a level-flight curve, CL a function of V) -> arrays: the load terms are
+    exact at every point; the elevator profile term (one elevator sweep per point) is evaluated at n_profile
+    loads (CL values) spread over the range and interpolated in CL, so the whole curve stays cheap in the sizing loop."""
     from aerodynamics import oswald_inviscid
     rho, mu = aero.atm.rho, aero.atm.mu
     S, c, AR = geom.S, geom.wing.mac, geom.AR
     S_h, l_t = geom.htail.S, geom.l_t
     eta_t = P.tail_efficiency
     V_H = S_h * l_t / (S * c)
+    h = tail["h_cg_fwd"] if h is None else h
     wcfg = aero._cfg(config)
-    CLt = (aero.cm_ac(config) + CL * (tail["h_cg_fwd"] - 0.25)) / (eta_t * V_H)
-    alpha_t = (wcfg.alpha_root(CL) - tail["i_w"]) - 2 * CL / (math.pi * AR) + tail["i_t"]
-    re_t = rho * V * geom.htail.mac / mu
-    de, cd_e, ok = elevator_trim(aero.tail_af.name, tail["elevator"]["cf"], CLt, alpha_t, re_t,
-                                 tail["a_tail"], tail["a_t2"])
-    cd_ref = TailSection(aero.tail_af.name, tail["elevator"]["cf"], 0.0, re_t).cd(0.0)   # same source as cd_e
+    CL_a, V_a = np.broadcast_arrays(np.asarray(CL, float), np.asarray(V, float))
+    CLt = (aero.cm_ac(config) + CL_a * (h - 0.25)) / (eta_t * V_H)
+    alpha_t = (wcfg.alpha_root(CL_a) - tail["i_w"]) - 2 * CL_a / (math.pi * AR) + tail["i_t"]
+    re_t = rho * V_a * geom.htail.mac / mu
+    cf_e = tail["elevator"]["cf"]
+
+    def profile(k):
+        de, cd_e, ok = elevator_trim(aero.tail_af.name, cf_e, float(CLt.flat[k]), float(alpha_t.flat[k]),
+                                     float(re_t.flat[k]), tail["a_tail"], tail["a_t2"])
+        cd_ref = TailSection(aero.tail_af.name, cf_e, 0.0, float(re_t.flat[k])).cd(0.0)   # same source as cd_e
+        return de, cd_e - cd_ref, ok
+
+    if CL_a.ndim == 0:
+        de, dcd, ok = profile(0)
+    else:
+        # samples evenly spaced in CL (the tail load, and so the elevator angle, is linear in CL), then
+        # interpolated in CL: the profile term is smooth in the load, not in V
+        cl_f = CL_a.ravel()
+        targets = np.linspace(cl_f.min(), cl_f.max(), max(int(n_profile), 2))
+        pick = np.unique([int(np.argmin(np.abs(cl_f - t))) for t in targets])
+        pick = pick[np.argsort(cl_f[pick])]
+        vals = [profile(int(k)) for k in pick]
+        CLp = cl_f[pick]
+        de = np.interp(CL_a, CLp, [v[0] for v in vals])
+        dcd = np.interp(CL_a, CLp, [v[1] for v in vals])
+        ok = np.interp(CL_a, CLp, [1.0 if v[2] else 0.0 for v in vals]) > 0.5
     e_t = oswald_inviscid(P.ar_htail, P.taper_htail, 0.0, geom.htail.b)
-    dCD = (P.q_tail * eta_t * (cd_e - cd_ref) + eta_t * CLt ** 2 / (math.pi * e_t * P.ar_htail)) * S_h / S
-    return dict(dCD=float(dCD), CL_tail=float(CLt), elevator_deg=float(de), trusted=bool(ok),
-                alpha_tail_deg=math.degrees(alpha_t))
+    dCD_prof = P.q_tail * eta_t * dcd * S_h / S
+    dCD_ind = eta_t * CLt ** 2 / (math.pi * e_t * P.ar_htail) * S_h / S
+    CL_w = CL_a - eta_t * CLt * S_h / S
+    dCD_wing = aero.drag(CL_w, V_a, config=config)[0] - aero.drag(CL_a, V_a, config=config)[0]
+    dCD = dCD_prof + dCD_ind + dCD_wing
+    out = dict(dCD=dCD, CL_tail=CLt, elevator_deg=de, trusted=ok, alpha_tail_deg=np.degrees(alpha_t),
+               dCD_tail_profile=dCD_prof, dCD_tail_induced=dCD_ind, dCD_wing=dCD_wing, CL_wing=CL_w, h=h)
+    if CL_a.ndim == 0:
+        out = {k: (bool(v) if k == "trusted" else float(v)) for k, v in out.items()}
+    return out
 
 
 class CrowSection(FlapSection):

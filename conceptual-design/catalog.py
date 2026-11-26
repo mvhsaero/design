@@ -27,20 +27,49 @@ def _rows(fname):
 
 
 # ============================================================== airfoils
+def _stall_index(cl, cd, trusted, i0):
+    """Index of the section stall (clmax) walking up from the zero-lift index i0 over contiguous trusted
+    points. The stall is the first lift peak that the lift does not climb back above before the drag has
+    grown by P.polar_kink_cd_ratio (smaller peaks are laminar-bubble kinks). If every peak is followed by
+    a low-drag recovery, the last peak (beyond it the lift only rises on the separated branch). No peak at
+    all inside the trusted range: the last trusted point, flagged as not bracketed.
+    Returns (index, bracketed)."""
+    e = i0
+    while e + 1 < len(cl) and trusted[e + 1]:
+        e += 1
+    peaks = [p for p in range(i0 + 1, e) if cl[p] > cl[p - 1] and cl[p] >= cl[p + 1]]
+    for p in peaks:
+        later = np.flatnonzero(cl[p + 1:e + 1] > cl[p])
+        if not len(later) or cd[p + 1 + later[0]] > P.polar_kink_cd_ratio * cd[p]:
+            return p, True
+    return (peaks[-1], True) if peaks else (e, False)
+
+
+def _neg_stall_index(cl, trusted, i0):
+    """Negative-lift stall: first lift minimum walking DOWN from the zero-lift index (contiguous trusted)."""
+    i = i0
+    while i - 1 >= 0 and trusted[i - 1] and cl[i - 1] < cl[i]:
+        i -= 1
+    return i
+
+
 class AirfoilPolar:
     """cd(cl, Re) on the pre-stall branch, with a smooth penalty past clmax so
-    an optimizer is pushed away from stalled operating points."""
+    an optimizer is pushed away from stalled operating points.
+    variant: "" = clean free stream (data/airfoils/<name>.csv), "propwash" = inside the propeller
+    slipstream (turbulent free stream, lower n_crit: data/airfoils/propwash/<name>.csv)."""
     CL_GRID = np.linspace(-0.8, 2.2, 151)
 
-    def __init__(self, name):
+    def __init__(self, name, variant=""):
         self.name = name
+        self.variant = variant
         geo = {r["name"]: r for r in _rows("airfoils/geometry.csv")}[name]
         self.t_c = float(geo["t_c"])
         self.area_ratio = float(geo["area_ratio"])
-        rows = _rows(f"airfoils/{name}.csv")
+        rows = _rows(f"airfoils/{variant + '/' if variant else ''}{name}.csv")
         re_all = np.array([float(r["re"]) for r in rows])
         self.re_grid = np.unique(re_all)
-        cd_tab, clmax, cla, a0, cm0 = [], [], [], [], []
+        cd_tab, clmax, cla, a0, cm0, self.bracketed, self.alpha_stall_deg = [], [], [], [], [], [], []
         for re_ in self.re_grid:
             sel = [r for r in rows if float(r["re"]) == re_]
             al = np.array([float(r["alpha_deg"]) for r in sel])
@@ -48,13 +77,17 @@ class AirfoilPolar:
             cd = np.array([float(r["cd"]) for r in sel])
             cm = np.array([float(r["cm"]) for r in sel])
             conf = np.array([float(r["confidence"]) for r in sel])
-            good = conf >= 0.7
-            # clmax: largest trusted cl at positive alpha
-            pos = good & (al > 0)
-            i_max = int(np.flatnonzero(pos)[np.argmax(cl[pos])])
-            # pre-stall branch: from the most-negative trusted cl up to clmax
-            neg = good & (al <= 0)
-            i_min = int(np.flatnonzero(neg)[np.argmin(cl[neg])])
+            good = conf >= P.foil_conf_min
+            lin = good & (al >= -2) & (al <= 4)
+            slope, icpt = np.polyfit(np.radians(al[lin]), cl[lin], 1)
+            # walk out from the trusted point nearest the zero-lift angle of the linear range
+            cand = np.flatnonzero(good)
+            i0 = int(cand[np.argmin(np.abs(al[cand] - math.degrees(-icpt / slope)))])
+            i_max, ok = _stall_index(cl, cd, good, i0)
+            i_min = _neg_stall_index(cl, good, i0)
+            self.bracketed.append(ok)
+            self.alpha_stall_deg.append(float(al[i_max]))
+            # pre-stall branch: from the negative stall up to clmax
             b_cl, b_cd = [], []
             for i in range(i_min, i_max + 1):
                 if not b_cl or cl[i] > b_cl[-1] + 1e-6:
@@ -67,11 +100,17 @@ class AirfoilPolar:
             row[lo] = b_cd[0] + 0.5 * (b_cl[0] - g[lo]) + 3.0 * (b_cl[0] - g[lo]) ** 2
             cd_tab.append(row)
             clmax.append(b_cl[-1])
-            lin = good & (al >= -2) & (al <= 4)
-            slope, icpt = np.polyfit(np.radians(al[lin]), cl[lin], 1)
             cla.append(slope)
             a0.append(-icpt / slope)
             cm0.append(float(np.mean(cm[lin])))     # ~constant pre-stall (moment about c/4)
+        # A table with no lift peak in its trusted range (sub-critical Re: the curve rises on the separated
+        # branch to the trust limit) would report that branch as clmax. Below the critical Reynolds number
+        # clmax falls with Re (Lissaman 1983, Annu. Rev. Fluid Mech. 15), so an unbracketed low-Re value is
+        # bounded by the next higher Reynolds number's. (Only the lowest-Re rows below the first bracketed
+        # one: a high-Re row that is unbracketed because the confidence ends first is a real attached peak.)
+        kb = next((k for k, b in enumerate(self.bracketed) if b), len(clmax) - 1)
+        for k in range(kb - 1, -1, -1):
+            clmax[k] = min(clmax[k], clmax[k + 1])
         self.log_re = np.log(self.re_grid)
         self._cd = RegularGridInterpolator((self.log_re, self.CL_GRID), np.array(cd_tab))
         self._clmax = np.array(clmax)
@@ -109,8 +148,8 @@ def wing_airfoil_names():
 
 
 @lru_cache(maxsize=None)
-def airfoil(name):
-    return AirfoilPolar(name)
+def airfoil(name, variant=""):
+    return AirfoilPolar(name, variant)
 
 
 # ============================================================== props
@@ -182,6 +221,18 @@ class Motor:
     od_m: float
     max_cells: int
     source: str
+    io_ref_v: float = 0.0   # V at which the datasheet io was measured (0 = unknown -> io constant)
+
+    def io_at(self, omega):
+        """No-load current at shaft speed omega [rad/s]. Drela's QPROP motor model Io(omega) = Io0 + Io1 omega
+        (friction + hysteresis torque constant, eddy-current/windage torque ~ omega), anchored at the
+        datasheet point: Io = io at the no-load speed of io_ref_v, omega_ref = kv_rad (io_ref_v - io rm).
+        The split is P.motor_io_speed_frac (MEASURE: no-load current at two voltages)."""
+        if self.io_ref_v <= 0:
+            return self.io + 0.0 * np.asarray(omega, float)
+        w_ref = self.kv_rad * (self.io_ref_v - self.io * self.rm)
+        f = P.motor_io_speed_frac
+        return self.io * ((1 - f) + f * np.maximum(np.asarray(omega, float), 0.0) / w_ref)
 
     @property
     def kv_rad(self):          # rad/s per V
@@ -196,7 +247,8 @@ class Motor:
 def motors():
     return {r["name"]: Motor(r["name"], float(r["kv_rpm_per_v"]), float(r["io_a"]),
                              float(r["rm_ohm"]), float(r["imax_a"]), float(r["mass_g"]) / 1000,
-                             float(r["od_mm"]) / 1000, int(r["max_cells"]), r["source"])
+                             float(r["od_mm"]) / 1000, int(r["max_cells"]), r["source"],
+                             float(r["io_ref_v"]) if r.get("io_ref_v") else 0.0)
             for r in _rows("motors.csv")}
 
 
@@ -295,7 +347,9 @@ class BatteryFamily:
             vol = np.array([np.prod(b.dims_m) for b in packs])
             self._rho = float(np.mean(m / vol))              # pack density
             self._shape = np.mean([np.array(b.dims_m) / np.prod(b.dims_m) ** (1 / 3) for b in packs], axis=0)
-            self._c = 30.0                                   # Soaring line C-rating
+            # C-rating of the family: median of its real packs (data/lipo_packs.csv, manufacturer tables) -
+            # robust to the odd 20C / 45C pack in the line
+            self._c = float(np.median([float(r["c_rating"]) for r in rows]))
             self.name = f"LiPo {s}S"
         else:
             self.name = f"Li-ion {s}S {cell['name']}"

@@ -89,7 +89,7 @@ def test_motor_model_matches_three_constant_efficiency():
     Q = np.array([0.05, 0.10])                     # N m
     I, Vm = pt._motor_state(n, Q * 2 * np.pi * n)
     eta = Q * 2 * np.pi * n / (Vm * I)
-    eta_theory = (1 - m.io / I) * (1 - I * m.rm / Vm)
+    eta_theory = (1 - m.io_at(2 * np.pi * n) / I) * (1 - I * m.rm / Vm)     # Io at the operating speed
     assert np.allclose(eta, eta_theory, rtol=1e-9)
 
 
@@ -113,7 +113,7 @@ class _NoDragAero:
         self.atm = SimpleNamespace(rho=rho)
         self.S = 0.3
 
-    def drag(self, CL, V, ground=False, config="clean"):
+    def drag(self, CL, V, ground=False, config="clean", thrust=None):
         return np.zeros_like(np.asarray(V, float)), {}
 
 
@@ -446,3 +446,110 @@ def test_frozen_design_feasible_and_tail_trims_without_stalling(frozen_design):
         assert el["ratio_flap_speed"] >= 1.0 and el["ratio_approach"] >= 1.0
     trim = r.detail["perf"]["approach"]["trim"]
     assert trim is not None and trim["trusted"]
+
+
+# ---------------------------------------------------------------- aero-fix batch: polars, slipstream, trim, diagram
+def test_polar_grid_resolves_the_low_re_cliff_and_brackets_clmax():
+    from catalog import AirfoilPolar, wing_airfoil_names
+    for name in wing_airfoil_names() + [P.tail_airfoil]:
+        for variant in ("", "propwash") if name != P.tail_airfoil else ("",):
+            af = AirfoilPolar(name, variant)
+            lo = af.re_grid[af.re_grid <= 100e3]
+            assert np.max(np.diff(lo)) <= 10e3 + 1                # 10k steps across the bubble cliff
+            for re_, ok, a in zip(af.re_grid, af.bracketed, af.alpha_stall_deg):
+                assert a < P.polar_alpha_max_deg - 1.0 or not ok  # a found peak lies inside the sweep
+                if 50e3 <= re_ <= 100e3 and name != P.tail_airfoil:
+                    assert ok, (name, variant, re_)               # a real lift peak in the operating band
+    sd = airfoil("sd7062")
+    # the cliff: no straight-line interpolation from 50k to 75k any more
+    assert float(sd.clmax(60e3)) < 1.0 < float(sd.clmax(70e3))
+    assert float(sd.clmax(55e3)) < 0.5 * (float(sd.clmax(50e3)) + float(sd.clmax(60e3))) + 0.05
+
+
+def test_slipstream_momentum_theory():
+    from aerodynamics import slipstream
+    rho, D, V, T = 1.2, 0.2, 10.0, 3.0
+    A = math.pi * D * D / 4
+    Vfar, Rfar = slipstream(T, V, rho, D, 1e6)
+    w = float(Vfar) - V
+    assert T == pytest.approx(rho * A * (V + w / 2) * w, rel=1e-6)          # momentum = thrust
+    V0, R0 = slipstream(T, V, rho, D, 0.0)
+    assert float(V0) == pytest.approx(V + w / 2, rel=1e-9) and float(R0) == pytest.approx(D / 2)
+    assert float(Rfar) == pytest.approx(D / 2 * math.sqrt((V + w / 2) / (V + w)), rel=1e-6)
+    assert float(slipstream(0.0, V, rho, D, 0.1)[0]) == pytest.approx(V)
+
+
+def test_nacelles_turbulent_and_propwash_adds_drag(frozen_design):
+    from aerodynamics import cf_flat_plate, cf_turbulent
+    d = frozen_design.detail
+    aero, g, nu = d["aero"], d["geom"], d["atm"].mu / d["atm"].rho
+    V, CL = 11.0, 0.6
+    _, parts = aero.drag(CL, V)
+    cf = cf_turbulent(V * g.nac_L / nu, g.nac_L)
+    assert float(cf) > float(cf_flat_plate(V * g.nac_L / nu, g.nac_L))        # not laminar
+    assert float(parts["nacelles"]) == pytest.approx(
+        P.n_motors * float(cf) * aero.ff_nac * P.q_nacelle * g.nac_S_wet / aero.S, rel=1e-9)
+    CD0 = float(aero.drag(CL, V)[0])
+    CD1, p1 = aero.drag(CL, V, thrust=2.0)
+    assert float(CD1) > CD0 and float(p1["propwash"]) > 0 and float(p1["nacelles"]) > float(parts["nacelles"])
+    f = aero.wash_fraction(aero.wash(2.0, V)[1])
+    assert 0 < f.sum() * g.dy < g.prop_D and np.all((f >= 0) & (f <= 1))
+
+
+def test_trim_drag_positive_at_loiter_and_zero_without_tail_load(frozen_design):
+    from controls import elevator_trim_drag
+    d = frozen_design.detail
+    geom, aero, tail, perf = d["geom"], d["aero"], d["tail"], d["perf"]
+    lo = perf["loiter"]
+    assert lo["trim"]["dCD"] > 0 and lo["drag_parts"]["trim"] == pytest.approx(lo["trim"]["dCD"])
+    # vectorized curve == pointwise evaluation at the sample speeds
+    CL, V = lo["CL"], lo["V"]
+    one = elevator_trim_drag(geom, aero, tail, CL, V, "clean", h=tail["h_mid"])
+    assert one["dCD"] == pytest.approx(lo["trim"]["dCD"], rel=0.05)
+    # CG on the point where the wing balances itself, tail at zero angle: no tail load -> no trim drag
+    h0 = 0.25 - aero.cm_ac("clean") / CL
+    t0 = dict(tail)
+    t0["i_t"] = tail["i_t"] - (aero.clean.alpha_root(CL) - tail["i_w"] - 2 * CL / (math.pi * geom.AR) + tail["i_t"])
+    z = elevator_trim_drag(geom, aero, t0, CL, V, "clean", h=h0)
+    assert abs(z["CL_tail"]) < 1e-9 and abs(z["dCD"]) < 1e-9
+    # a download (forward CG) loads the wing: its extra drag is positive
+    fwd = elevator_trim_drag(geom, aero, tail, CL, V, "clean")
+    assert fwd["CL_tail"] < 0 and fwd["dCD_wing"] > 0 and fwd["CL_wing"] > CL
+
+
+def test_constraint_diagram_landing_line_and_cap_line_match_sizing(frozen_design):
+    import constraints
+    r = frozen_design
+    cd = constraints.compute(r, n=12)
+    assert cd["landing_roll_design"] == pytest.approx(r.detail["perf"]["s_landing"], rel=1e-6)
+    # the design point sits on the line that sizes the throttle cap
+    ws0, pw0 = cd["design"]
+    lines = [np.interp(ws0, cd["ws"], cd[k]) for k in ("takeoff", "takeoff_pav", "climb_rate", "climb_grad", "balked")]
+    assert max(lines) == pytest.approx(pw0, rel=0.02)
+
+
+def test_stall_speed_solves_its_equation(frozen_design):
+    d = frozen_design.detail
+    aero, perf = d["aero"], d["perf"]
+    for cfg, Vs in (("clean", perf["V_s"]), (perf["config_landing"], perf["V_s_landing"])):
+        cl = float(aero.CLmax_trimmed(Vs, cfg))
+        assert perf["W"] == pytest.approx(0.5 * aero.atm.rho * Vs ** 2 * aero.S * cl, rel=1e-5)
+
+
+def test_full_throttle_clamps_and_flags_when_prop_data_runs_out():
+    m = motors()["Cobra C-2217/20"]
+    pt = Powertrain(m, props()["APC 10x5E"], battery_families()[0].make(30.0), 1.2, 0.0)
+    k = 40                                      # truncate the prop table well below the torque balance
+    pt.n, pt.T_tab, pt.Ps_tab = pt.n[:k], pt.T_tab[:, :k], pt.Ps_tab[:, :k]
+    ft = pt.full_throttle()
+    assert ft["rpm_limited"][0]
+    assert ft["rpm"][0] == pytest.approx(60 * pt.n[-1])          # clamped at the top, not at n[1]
+    assert ft["T"][0] == pytest.approx(P.n_motors * pt.T_tab[0, -1])
+
+
+def test_motor_no_load_current_scales_with_speed():
+    m = motors()["Cobra C-2217/20"]
+    w_ref = m.kv_rad * (m.io_ref_v - m.io * m.rm)
+    assert float(m.io_at(w_ref)) == pytest.approx(m.io)
+    assert float(m.io_at(2 * w_ref)) == pytest.approx(m.io * (1 + P.motor_io_speed_frac))
+    assert float(m.io_at(0.0)) == pytest.approx(m.io * (1 - P.motor_io_speed_frac))

@@ -300,7 +300,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
         stall_speed=(1 - perf["V_s_landing"] / P.stall_speed_max_ms) if P.stall_speed_max_ms else 1.0,
         brake_fits=0.0 if (not geom.brake.active or geom.brake.fits(geom.main_wheel)) else -1.0,
         nose_gear_fits=0.0 if winfo.get("nose_gear_fits", True) else -1.0,
-        prop_data_range=0.0 if not st["rpm_limited"] else -1.0,
+        prop_data_range=0.0 if not perf.get("rpm_limited", st["rpm_limited"]) else -1.0,   # all full-throttle speeds
         converged=0.0 if converged else -1.0,
     )
     assert tuple(cons) == CONS_KEYS

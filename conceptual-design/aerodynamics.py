@@ -16,9 +16,16 @@ Drag polar + lift curve (README critical input #2).
   CLmax             : critical-section method - the wing stalls when the first
                       strip reaches its own clmax at its own Reynolds number.
   Tail profile drag : section polar at cl = 0, tail Reynolds number.
-  Fuselage/nacelles : Raymer Ch.12 component build-up  Cf * FF * Q * Swet/Sref
+  Fuselage          : Raymer Ch.12 component build-up  Cf * FF * Q * Swet/Sref
                       with Prandtl-Schlichting mixed laminar/turbulent Cf and
                       Raymer's surface-roughness cutoff Reynolds number.
+  Nacelles          : same build-up, fully TURBULENT Cf at the slipstream
+                      velocity (they sit directly behind the tractor props).
+  Propeller wash    : actuator-disk momentum theory with the thrust at each
+                      operating point -> slipstream velocity and (contracted)
+                      radius at the wing; the washed strips see the higher
+                      dynamic pressure, a higher Reynolds number and a turbulent
+                      free stream (polars at a lower n_crit, data/airfoils/propwash).
   Landing gear      : Raymer Table 12.5 D/q per frontal area.
 """
 import math
@@ -27,18 +34,52 @@ import numpy as np
 
 from parameters import P
 
-V_REF = 12.0      # m/s, reference speed for section lift slopes / zero-lift angles
+def _cf_turbulent_raw(re, length):
+    """Raymer eq. 12.27 (M~0) at the roughness-limited Reynolds number (Raymer eq. 12.28:
+    above the cutoff Re the skin friction is set by the roughness, not by Re)."""
+    re_cut = 38.21 * (length / P.roughness_k_m) ** 1.053
+    return 0.455 / np.log10(np.clip(np.minimum(re, re_cut), 1e3, None)) ** 2.58
+
+
+def cf_turbulent(re, length):
+    """Fully turbulent flat-plate Cf (boundary layer turbulent from the nose, e.g. in a prop slipstream)."""
+    return _cf_turbulent_raw(np.asarray(re, float), length)
 
 
 def cf_flat_plate(re, length):
-    """Raymer eq. 12.27 (M~0) with Prandtl-Schlichting transition correction
-    and the roughness cutoff Reynolds number (Raymer eq. 12.28)."""
+    """Mixed laminar/turbulent flat-plate Cf: Prandtl-Schlichting
+        Cf = Cf_turb - A / Re,   A = 1700 <-> transition at Re_x = 5e5
+    (low free-stream turbulence, smooth wall), never below Blasius 1.328/sqrt(Re). The roughness cutoff
+    (Raymer eq. 12.28) applies to the turbulent part only - it is a fully-rough-wall turbulent result, and
+    sub-critical roughness does not change a laminar run.
+    Used for the FUSELAGE, which is outside the prop slipstreams. Why the mixed model holds there: the
+    printed surface (P.roughness_k_m ~ 30 um) does not trip the boundary layer - the roughness Reynolds
+    number u_k k / nu over the forward fuselage at loiter is ~1 (Blasius u_k ~ 0.33 U k sqrt(Re_x) / x), far
+    below the few hundred that trip transition (von Doenhoff & Horton, NACA TN 3858; Braslow, NACA TN 4363),
+    and the nose is a favourable pressure gradient. The fuselage length Reynolds number at loiter (~6e5) is
+    just above 5e5, so the body is mostly laminar; P.re_transition_A = 0 gives the fully turbulent bound."""
     re = np.asarray(re, float)
-    re_cut = 38.21 * (length / P.roughness_k_m) ** 1.053
-    re_e = np.clip(np.minimum(re, re_cut), 1e3, None)
-    cf_turb = 0.455 / np.log10(re_e) ** 2.58 - P.re_transition_A / re_e
+    re_e = np.clip(re, 1e3, None)
+    cf_mixed = _cf_turbulent_raw(re_e, length) - P.re_transition_A / re_e
     cf_lam = 1.328 / np.sqrt(re_e)
-    return np.maximum(cf_turb, cf_lam)
+    return np.maximum(cf_mixed, cf_lam)
+
+
+def slipstream(thrust_each, V, rho, D, x):
+    """Actuator-disk (Rankine-Froude) momentum theory for one propeller of diameter D at airspeed V and
+    thrust T: far-wake velocity increment w from T = rho A (V + w/2) w, axial velocity a distance x behind
+    the disk  V + (w/2) (1 + x / sqrt(x^2 + R^2))  (half the far-wake increment at the disk, the full one far
+    downstream), and the slipstream radius there from continuity  R_x = R sqrt((V + w/2) / V_x)
+    (McCormick, Aerodynamics, Aeronautics and Flight Mechanics, Ch.6; Veldhuis, Propeller Wing Aerodynamic
+    Interference, TU Delft PhD 2005, Ch.2). Returns (V_x, R_x)."""
+    R = 0.5 * D
+    A = math.pi * R * R
+    T = np.maximum(np.asarray(thrust_each, float), 0.0)
+    V = np.maximum(np.asarray(V, float), 0.0)
+    w = -V + np.sqrt(V * V + 2.0 * T / (rho * A))
+    V_x = V + 0.5 * w * (1.0 + x / math.sqrt(x * x + R * R))
+    R_x = R * np.sqrt((V + 0.5 * w) / np.maximum(V_x, 1e-9))
+    return V_x, R_x
 
 
 def oswald_inviscid(AR, taper, d_fus, b):
@@ -179,6 +220,15 @@ class Aero:
         self.ff_fus = 1 + 60 / f_f ** 3 + f_f / 400
         f_n = g.nac_L / g.nac_d
         self.ff_nac = 1 + 0.35 / f_n
+        # propeller slipstream: distances behind the disk to the wing mid-chord and nacelle mid-length
+        # (wing-mounted tractor props, weights.nacelle_stations), and the polars for washed strips
+        from catalog import airfoil
+        from weights import nacelle_stations
+        ns = nacelle_stations(g)
+        self.x_wash_wing = ns["x_le"] + 0.5 * ns["c_eng"] - ns["x_prop"]
+        self.x_wash_nac = 0.5 * (ns["x_front"] + ns["x_rear"]) - ns["x_prop"]
+        self.secs_wash = WingSections(airfoil(wing_secs.root.name, "propwash"),
+                                      airfoil(wing_secs.tip.name, "propwash"))
         # landing gear, Raymer Table 12.5 (frontal areas)
         a_wheels = 2 * g.main_wheel.d * g.main_wheel.w
         a_nosewheel = g.nose_wheel.d * g.nose_wheel.w
@@ -193,7 +243,7 @@ class Aero:
         self.eta_strip = 2 * g.y / g.b
         self.ll = LiftingLine(g.b, g.S, g.chord_at)
         eta_c = 2 * self.ll.y / g.b
-        re_c = V_REF * self.ll.c / nu
+        re_c = P.aero_v_ref_ms * self.ll.c / nu
         self.a0_c = self.secs.cl_alpha(re_c, eta_c)
         self.al0_c = self.secs.alpha0(re_c, eta_c)
         self.twist_c = g.twist_at(self.ll.y)
@@ -215,7 +265,7 @@ class Aero:
         section, see controls.FlapSection). Returns (WingConfig, strip records)."""
         g = self.g
         nu = self.atm.mu / self.atm.rho
-        re_ref = V_REF * g.wing.mac / nu
+        re_ref = P.aero_v_ref_ms * g.wing.mac / nu
         a0, al0 = self.a0_c.copy(), self.al0_c.copy()
         recs = []
         for sf in surfaces:
@@ -251,39 +301,75 @@ class Aero:
             config = "landing"
         return self._surf.get(config, [])
 
-    def drag(self, CL, V, ground=False, config="clean"):
-        """CD (and breakdown) for lift coefficient CL at true airspeed V.
-        CL and V broadcast; returns (CD, parts dict)."""
-        g, a = self.g, self.atm
-        w = self._cfg(config)
-        CL, V = np.broadcast_arrays(np.asarray(CL, float), np.asarray(V, float))
-        V = np.maximum(V, 0.5)
-        nu = a.mu / a.rho
-        # wing profile (strips)
-        cl_loc = CL[..., None] * w.la + w.lb
-        re_loc = V[..., None] * g.chord / nu
-        cd_loc = self.secs.cd(cl_loc, re_loc, self.eta_strip)
-        recs = self._recs(config)
+    def _strip_cd(self, secs, cl_loc, re_loc, recs):
+        cd_loc = secs.cd(cl_loc, re_loc, self.eta_strip)
         if recs:
             cd_loc = cd_loc.copy()
             for rc in recs:
                 k = rc["strips"]
                 cd_loc[..., k] = rc["section"].cd(cl_loc[..., k], re_loc[..., k])
+        return cd_loc
+
+    def wash(self, thrust, V):
+        """Slipstream for TOTAL thrust `thrust` [N] at airspeed V: (velocity at the wing mid-chord,
+        slipstream radius there, velocity at the nacelle mid-length) - see slipstream()."""
+        g, rho = self.g, self.atm.rho
+        T1 = np.asarray(thrust, float) / P.n_motors
+        Vw, Rw = slipstream(T1, V, rho, g.prop_D, self.x_wash_wing)
+        Vn, _ = slipstream(T1, V, rho, g.prop_D, self.x_wash_nac)
+        return Vw, Rw, Vn
+
+    def wash_fraction(self, R_w):
+        """Fraction of each wing strip (semispan) inside the slipstream of radius R_w centred on y_eng."""
+        g = self.g
+        R_w = np.asarray(R_w, float)[..., None]
+        lo = np.maximum(g.y - 0.5 * g.dy, g.y_eng - R_w)
+        hi = np.minimum(g.y + 0.5 * g.dy, g.y_eng + R_w)
+        return np.clip(hi - lo, 0.0, g.dy) / g.dy
+
+    def drag(self, CL, V, ground=False, config="clean", thrust=None):
+        """CD (and breakdown) for lift coefficient CL at true airspeed V. thrust: total propeller thrust [N]
+        (None = no slipstream: idle props, or not known). CL, V and thrust broadcast; returns (CD, parts).
+        Slipstream: the washed part of each strip works at the slipstream dynamic pressure and Reynolds
+        number with the turbulent-free-stream polar, at the SAME local cl (the lift redistribution by the
+        jet - more lift behind the props, slightly less elsewhere at trim - is not modelled; swirl raises
+        the local angle on one side of each nacelle and lowers it on the other, ~cancelling in drag)."""
+        g, a = self.g, self.atm
+        w = self._cfg(config)
+        T = 0.0 if thrust is None else thrust
+        CL, V, T = np.broadcast_arrays(np.asarray(CL, float), np.asarray(V, float), np.asarray(T, float))
+        V = np.maximum(V, 0.5)
+        nu = a.mu / a.rho
+        # wing profile (strips)
+        cl_loc = CL[..., None] * w.la + w.lb
+        re_loc = V[..., None] * g.chord / nu
+        recs = self._recs(config)
+        cd_loc = self._strip_cd(self.secs, cl_loc, re_loc, recs)
         CD_wing = 2 * np.sum(cd_loc * g.chord, axis=-1) * g.dy / self.S
+        CD_wash = np.zeros_like(V)
+        V_nac = V
+        if thrust is not None and np.any(T > 0):
+            Vw, Rw, V_nac = self.wash(T, V)
+            f = self.wash_fraction(Rw)
+            qr = (Vw / V)[..., None] ** 2
+            cd_w = self._strip_cd(self.secs_wash, cl_loc, Vw[..., None] * g.chord / nu, recs)
+            CD_wash = 2 * np.sum(f * (qr * cd_w - cd_loc) * g.chord, axis=-1) * g.dy / self.S
         # tails
         CD_ht = P.q_tail * self.tail_af.cd(0.0 * V, V * g.htail.mac / nu) * g.htail.S / self.S
         CD_vt = P.q_tail * self.tail_af.cd(0.0 * V, V * g.vtail.mac / nu) * g.vtail.S / self.S
         # fuselage & nacelles
         CD_fus = (cf_flat_plate(V * g.fus_L / nu, g.fus_L) * self.ff_fus * P.q_fuselage
                   * g.fus_S_wet / self.S)
-        CD_nac = (P.n_motors * cf_flat_plate(V * g.nac_L / nu, g.nac_L) * self.ff_nac
+        # nacelles: directly behind the tractor props -> turbulent boundary layer (the slipstream is
+        # turbulent even at idle), at the slipstream dynamic pressure when there is thrust
+        CD_nac = (P.n_motors * cf_turbulent(V_nac * g.nac_L / nu, g.nac_L) * (V_nac / V) ** 2 * self.ff_nac
                   * P.q_nacelle * g.nac_S_wet / self.S)
         CD_gear = self.CD_gear * np.ones_like(V)
-        profile = CD_wing + CD_ht + CD_vt + CD_fus + CD_nac + CD_gear
+        profile = CD_wing + CD_wash + CD_ht + CD_vt + CD_fus + CD_nac + CD_gear
         CD_leak = P.leak_protub_frac * profile
         CD_i = w.cdi(CL) / self.k_eF * (self.ground_factor if ground else 1.0)
         CD = profile + CD_leak + CD_i
-        parts = dict(wing_profile=CD_wing, htail=CD_ht, vtail=CD_vt, fuselage=CD_fus,
+        parts = dict(wing_profile=CD_wing, propwash=CD_wash, htail=CD_ht, vtail=CD_vt, fuselage=CD_fus,
                      nacelles=CD_nac, gear=CD_gear, leakage=CD_leak, induced=CD_i)
         return CD, parts
 
@@ -322,17 +408,28 @@ class Aero:
         return clw + k * (self.cm_ac(config) + clw * (self.trim["h"] - 0.25))
 
     def stall_speed(self, W, config="clean"):
-        V = 10.0
-        for _ in range(8):
-            V = math.sqrt(2 * W / (self.atm.rho * self.S * float(self.CLmax_trimmed(V, config))))
-        return V
+        """V with V = sqrt(2 W / (rho S CLmax_trimmed(V))). CLmax rises with the Reynolds number, so
+        f(V) = V - sqrt(...) is increasing and has one root; solved by bracketing (Brent) - plain fixed-point
+        iteration does not converge across the low-Re clmax cliff (dCLmax/dV too steep)."""
+        from scipy.optimize import brentq
+
+        def f(V):
+            cl = max(float(self.CLmax_trimmed(V, config)), 1e-3)
+            return V - math.sqrt(2 * W / (self.atm.rho * self.S * cl))
+
+        lo, hi = 0.5, 10.0
+        while f(hi) < 0 and hi < 400:
+            hi *= 2
+        while f(lo) > 0 and lo > 1e-3:
+            lo *= 0.5
+        return float(brentq(f, lo, hi, xtol=1e-6))
 
     def cm_ac(self, config="clean"):
         """Wing pitching moment about its aerodynamic center (section cm0
         weighted by c^2 over the span; flapped strips use the flapped section)."""
         g = self.g
         nu = self.atm.mu / self.atm.rho
-        re = V_REF * g.chord / nu
+        re = P.aero_v_ref_ms * g.chord / nu
         cm = self.secs.cm0(re, self.eta_strip)
         for rc in self._recs(config):
             cm = np.where(rc["strips"], cm + rc["d_cm0"], cm)
