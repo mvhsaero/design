@@ -11,6 +11,7 @@ conceptual-drag comparison at the loiter point.
 """
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -108,16 +109,20 @@ def build_airplane(j, with_gear=True, with_props=True):
                                       root_surfaces=[asb.ControlSurface(name="rudder", symmetric=True,
                                                                         hinge_point=1 - ru_cf)]))
 
-    # ---- fuselage (rounded-box sections sized by the payload bay)
+    # ---- fuselage: the conceptual outer-shape stations [x, width, height] (m), rounded-box sections
     F = L["fuselage"]
-    nose, bay, Lf, W, H = F["nose_length"], F["bay_length"], F["length"], F["width"], F["height"]
-    x_bay_end = nose + bay
-    stations = [(0.0, 0.20, 0.20), (0.3 * nose, 0.70, 0.72), (0.7 * nose, 0.95, 0.96), (nose, 1, 1),
-                (x_bay_end, 1, 1), (x_bay_end + 0.35 * (Lf - x_bay_end), 0.62, 0.70),
-                (Lf, F["tail_end_width"] / W, F["tail_end_height"] / H)]
+    W, H = F["width"], F["height"]
+    if not F.get("stations"):
+        raise SystemExit("design_point.json has no layout.fuselage.stations - run "
+                         "conceptual-design/conceptual.py --evaluate first")
+    m = re.search(r"exponent\s*([0-9.]+)", F.get("section_shape", ""))
+    if not m:
+        raise SystemExit(f"can't read the superellipse exponent from layout.fuselage.section_shape "
+                         f"({F.get('section_shape')!r})")
+    shape = float(m.group(1))
     fus = asb.Fuselage(name="Fuselage", color=COLORS["fuselage"], xsecs=[
-        asb.FuselageXSec(xyz_c=[x, 0, 0], width=W * kw, height=H * kh, shape=2.6)
-        for x, kw, kh in stations])
+        asb.FuselageXSec(xyz_c=[x, 0, 0], width=w, height=hh, shape=shape)
+        for x, w, hh in F["stations"]])
 
     # ---- nacelles + props
     N = L["nacelles"]
