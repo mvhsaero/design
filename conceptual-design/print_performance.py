@@ -21,6 +21,39 @@ DEFAULT = os.path.join(HERE, "outputs", "design_point.json")
 G0 = 9.80665
 
 
+def stall_onset_note(eta, ail):
+    """Where the stall starts relative to the ailerons (computed, not assumed)."""
+    if eta is None:
+        return ""
+    where = "at the root" if eta < 0.15 else "inboard" if eta < 0.45 else "mid-span" if eta < 0.75 else "near the tip"
+    a_in, a_out = ail.get("eta_inboard"), ail.get("eta_outboard")
+    if a_in is None or a_out is None:
+        return where
+    if eta < a_in:
+        return f"{where}, inboard of the ailerons ({a_in:.0%}-{a_out:.0%}) - roll control remains at the stall"
+    return (f"{where}, ON the {'flaperons' if ail.get('is_flaperon') else 'ailerons'} ({a_in:.0%}-{a_out:.0%}) - "
+            "expect a wing drop / reduced roll control at the stall")
+
+
+def endurance_notes(j, P):
+    """Endurance against the two levels: the sizing target (requirement + design
+    margin, what the 'endurance' constraint measures) and the requirement."""
+    req = P.get("endurance_min", 45)
+    tgt = req * (1 + P.get("endurance_design_margin", 0.0))
+    t = (j.get("mission_bmf") or {}).get("loiter_max_min")
+    if t is None:
+        return []
+    if t < req:
+        return [f"Endurance {t:.1f} min MISSES the {req:g} min requirement."]
+    if t < tgt * (1 - 1e-4):
+        return [f"Endurance {t:.1f} min is below the {tgt:g} min design target (still meets the {req:g} min "
+                "requirement): the design margin is partly used up."]
+    if t < tgt * 1.02:
+        return [f"Endurance {t:.1f} min is at the {tgt:g} min design target - it sized the battery "
+                f"(the {req:g} min requirement has {t / req - 1:+.0%} margin)."]
+    return []
+
+
 def render(j):
     P = {p["name"]: p["value"] for p in j.get("inputs", [])}
     a, pf, bm = j["aero"], j["performance"], j["mission_bmf"]
@@ -72,8 +105,10 @@ def render(j):
     kv("liftoff (1.1 V_s)", P.get("v_liftoff_ratio", 1.1) * Vs, "m/s")
     kv("approach (1.3 V_s landing)", ap.get("V", 1.3 * Vsl), "m/s")
     kv("touchdown (1.15 V_s landing)", ld.get("V_touchdown_ms", 1.15 * Vsl), "m/s")
-    kv("minimum control speed, one motor out (V_mc)", j["engine_out"].get("V_mc", 1.2 * Vs), "m/s",
-       "= 1.2 V_s (14 CFR 23.149)")
+    vmc = j["engine_out"].get("V_mc")
+    if vmc:
+        kv("minimum control speed, one motor out (V_mc)", vmc, "m/s",
+           f"= {vmc / Vs:.2f} V_s (14 CFR 23.149: <= {P.get('vmc_ratio', 1.2):g} V_s)")
     kv("best endurance (loiter)", lo["V"], "m/s", kmh(lo["V"]))
     kv("best rate of climb (V_y)", cl["V"], "m/s")
     kv("best glide (motors off)", gl["V"], "m/s")
@@ -188,8 +223,9 @@ def render(j):
         kv("phugoid (slow speed/height swap)", f"{lg['phugoid_period']:.1f} s period", "",
            f"damping {lg['phugoid_zeta']:.3f} (min {P.get('phugoid_zeta_min', 0.04)})")
     kv("where the stall starts (fraction of semispan)", pf.get("stall_onset_semispan_clean"), "",
-       "clean; mid-span, not at the tip - roll control remains at the stall")
-    kv("  ... landing configuration", pf.get("stall_onset_semispan_landing"), "")
+       "clean; " + stall_onset_note(pf.get("stall_onset_semispan_clean"), ail))
+    kv("  ... landing configuration", pf.get("stall_onset_semispan_landing"), "",
+       stall_onset_note(pf.get("stall_onset_semispan_landing"), ail))
     kv("washout (tip twist)", j["selection"].get("wing_washout_deg", 0.0), "deg")
 
     # ---------------------------------------------------------------- engine out
@@ -224,8 +260,15 @@ def render(j):
                      f"of {tr['alpha_tail_deg']:+.1f} deg - outside the range NeuralFoil trusts (tail near its "
                      "negative stall). Balance toward the aft half of the CG range, and check elevator authority "
                      "on the first approaches.")
-    for k, v in (j.get("constraint_margins") or {}).items():
-        if 0 <= v < 0.02 and k not in ("converged", "esc_available", "prop_data_range", "brake_fits", "nose_gear_fits", "stall_speed"):
+    margins = j.get("constraint_margins") or {}
+    miss = {k: v for k, v in margins.items() if v is not None and v < -1e-4 and k != "endurance"}
+    if miss:
+        notes.append("INFEASIBLE: the design misses " + ", ".join(f"{k} ({v * 100:+.1f}%)" for k, v in miss.items())
+                     + " - do not build it as is.")
+    notes += endurance_notes(j, P)
+    for k, v in margins.items():
+        if v is not None and 0 <= v < 0.02 and k not in ("converged", "esc_available", "prop_data_range", "brake_fits",
+                                                          "nose_gear_fits", "stall_speed", "endurance"):
             notes.append(f"'{k}' is at its limit (margin {v * 100:.1f}%) - it sized the design; "
                          "a heavier build or measured inputs may push it over.")
     ph_lo = math.degrees(math.acos(min(1.0, (Vs / lo["V"]) ** 2)))

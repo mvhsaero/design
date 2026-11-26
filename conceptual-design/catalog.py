@@ -149,7 +149,11 @@ class Prop:
         self._ct = RegularGridInterpolator((self.rpms, self.j_grid), np.array(ct))
         self._cp = RegularGridInterpolator((self.rpms, self.j_grid), np.array(cp))
         self.rpm_max = float(self.rpms[-1])
-        self.mass_kg = P.prop_mass_10in_kg * (self.d_in / 10.0) ** P.prop_mass_exponent
+
+    @property
+    def mass_kg(self):
+        """Estimated from P at USE time (props() is cached; P.override must reach it)."""
+        return P.prop_mass_10in_kg * (self.d_in / 10.0) ** P.prop_mass_exponent
 
     def _extrap(self, j, c):
         out = np.interp(self.j_grid, j, c)
@@ -231,10 +235,17 @@ class Battery:
     v_nom: float         # pack nominal (open-circuit average) voltage
     energy_wh: float
     mass_kg: float
-    r_int: float         # pack resistance, ohm
+    r_fixed: float       # pack resistance, ohm - or, when sag_scaled, ohm per volt of rated-current sag
     i_max: float         # continuous current limit, A
     dims_m: tuple        # (length, width, height)
     real: bool = True
+    sag_scaled: bool = False   # LiPo: r_int = r_fixed x P.lipo_sag_at_rated_v, read at use time
+
+    @property
+    def r_int(self):
+        """Pack resistance [ohm]. A LiPo's comes from P.lipo_sag_at_rated_v when it is
+        USED, so P.override reaches packs built before the override."""
+        return self.r_fixed * P.lipo_sag_at_rated_v if self.sag_scaled else self.r_fixed
 
     @property
     def k(self):
@@ -247,12 +258,12 @@ class Battery:
 
 def _lipo_from_row(r, n_par=1):
     s, ah, c = int(r["cells_s"]), float(r["capacity_mah"]) / 1000, float(r["c_rating"])
-    r_cell = P.lipo_sag_at_rated_v / (c * ah)
+    r_cell_per_v = 1.0 / (c * ah)                 # x P.lipo_sag_at_rated_v (Battery.r_int)
     l, w, h = (float(r[k]) / 1000 for k in ("l_mm", "w_mm", "h_mm"))
     name = r["name"] if n_par == 1 else f"2x {r['name']} (parallel)"
     return Battery(name, "LiPo", s, n_par, s * P.lipo_v_nom, s * P.lipo_v_nom * ah * n_par,
-                   n_par * float(r["mass_g"]) / 1000, s * r_cell / n_par,
-                   P.lipo_current_derate * c * ah * n_par, (l, w, h * n_par))
+                   n_par * float(r["mass_g"]) / 1000, s * r_cell_per_v / n_par,
+                   P.lipo_current_derate * c * ah * n_par, (l, w, h * n_par), sag_scaled=True)
 
 
 def _liion_pack(cell, s, p, real=True):
@@ -309,8 +320,8 @@ class BatteryFamily:
             dims = tuple(self._shape * (mass / self._rho) ** (1 / 3))
             return Battery(f"{self.name} {ah * 1000:.0f}mAh (continuous)", "LiPo", self.s, 1,
                            self.s * P.lipo_v_nom, energy_wh, mass,
-                           self.s * P.lipo_sag_at_rated_v / (self._c * ah),
-                           P.lipo_current_derate * self._c * ah, dims, real=False)
+                           self.s / (self._c * ah),
+                           P.lipo_current_derate * self._c * ah, dims, real=False, sag_scaled=True)
         p = max(energy_wh / self._cell_e, 1.0)      # a real pack has at least one full string
         return _liion_pack(self.cell, self.s, p, real=False)
 

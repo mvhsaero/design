@@ -6,13 +6,26 @@ CONCEPTUAL DESIGN - entry point.
 Runs the sizing loop (sizing.py) and writes
     outputs/design_point.json      -> hand-off to preliminary design (AeroSandbox)
     outputs/constraint_diagram.png
-and prints the design point, constraint margins, BMF breakdown, mass
-breakdown, the inputs the team still has to measure, and a sensitivity table.
+    outputs/report.txt             (everything printed below, incl. the search log)
+and prints the design point, an overall FEASIBLE / INFEASIBLE verdict, every
+constraint margin, BMF breakdown, mass breakdown, the inputs the team still
+has to measure, and a sensitivity table. Exit status 1 when the reported
+design misses any constraint.
+
+Flags
+    --evaluate          skip the search; re-evaluate the saved design point
+    --twist / --stall / --taper   with --evaluate: re-run that trade study
+    --workers N         worker processes (default: all cores)
+    --job-timeout S     per-job timeout in the pool [s] (default sizing.JOB_TIMEOUT_S)
+    --max-combos N      RESTRICTED search over N powertrains (pipeline/pool test only)
+    --out DIR           write the outputs to DIR instead of outputs/
 
 The battery-mass-fraction equations from "Electric Propulsion Fundamentals
 (Metric)" live in propulsion.py; mission.py applies them per segment with
 CALCULATED L/D, speeds, efficiencies and battery specific energy.
 """
+import io
+import io
 import json
 import math
 import os
@@ -20,7 +33,11 @@ import sys
 import time
 from types import SimpleNamespace
 
-import numpy as np
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+           "NUMEXPR_NUM_THREADS"):      # before numpy: one BLAS thread per process (see sizing.Pool)
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
 
 import requirements  # noqa: F401
 import constraints
@@ -49,6 +66,11 @@ SENSITIVITY = [
 
 def _f(x, nd=3):
     return float(round(float(x), nd))
+
+
+def _rel(p):
+    r = os.path.relpath(p)
+    return p if r.startswith("..") else r
 
 
 def flight_thrust_table(best):
@@ -106,18 +128,43 @@ def print_twist(rows, best):
     tip_now = best.combo.tip_airfoil or root
     print(f"\n TWIST TRADE STUDY  (root {root}; each row re-optimized S, AR, tail arm with the same parts)")
     print("   aerodynamic twist = different tip airfoil (lofted root->tip); geometric twist = washout")
-    print(f"  {'tip airfoil':11s} {'washout':>7s} {'mass kg':>8s} {'span m':>7s} {'loiter':>7s} {'landing':>8s} "
-          f"{'CLmax':>6s} {'CLmax_L':>7s} {'stall@':>7s} {'e':>6s} {'L/D':>6s}  status")
+    print(f"  {'tip airfoil':11s} {'washout':>7s} {'score':>7s} {'mass kg':>8s} {'span m':>7s} {'loiter':>7s} "
+          f"{'landing':>8s} {'CLmax':>6s} {'CLmax_L':>7s} {'stall@':>7s} {'e':>6s} {'L/D':>6s}  status")
     for r in sorted(rows, key=lambda r: (r["tip"] != root, r["tip"], r["washout"])):
         if not r.get("ok"):
             print(f"  {r['tip']:11s} {r['washout']:7.1f}   (did not converge)")
             continue
         mark = " <- chosen" if (r["tip"] == tip_now and abs(r["washout"] - best.detail["washout"]) < 0.05) else ""
         st = "ok" if r["feasible"] else "misses " + "+".join(r["misses"])
-        print(f"  {r['tip']:11s} {r['washout']:7.1f} {r['m']:8.4f} {r['span']:7.3f} {r['loiter_min']:6.1f}m "
+        print(f"  {r['tip']:11s} {r['washout']:7.1f} {r.get('score', float('nan')):7.4f} {r['m']:8.4f} "
+              f"{r['span']:7.3f} {r['loiter_min']:6.1f}m "
               f"{r['landing_m']:7.1f}m {r['CLmax']:6.3f} {r['CLmax_landing']:7.3f} {r['stall_eta']:6.0%} "
               f"{r['e']:6.3f} {r['LD_loiter']:6.2f}  {st}{mark}")
     print(f"  (optimizer's free choice: tip {tip_now}, washout {best.detail['washout']:.2f} deg)")
+
+
+def endurance_target():
+    return P.endurance_min * (1 + P.endurance_design_margin)
+
+
+def endurance_status(loiter_min):
+    """'' (meets the design target), or which of the two endurance levels is missed:
+    the sizing target (requirement + design margin) or the requirement itself."""
+    if loiter_min < P.endurance_min - 1e-9:
+        return f"MISSES {P.endurance_min:g} min requirement"
+    if loiter_min < endurance_target() * (1 - 1e-4):
+        return f"below {endurance_target():g} min design target"
+    return ""
+
+
+def case_tag(c):
+    """Sensitivity-case verdict text (empty when the frozen design still passes)."""
+    tags = []
+    if c.get("misses"):
+        tags.append("MISSES " + "+".join(c["misses"]))
+    if c.get("endurance"):
+        tags.append(c["endurance"])
+    return (" " + ", ".join(tags)) if tags else ""
 
 
 def sensitivity(best):
@@ -133,7 +180,9 @@ def sensitivity(best):
                 continue
             p, b = r.detail["perf"], r.detail["bmf"]
             row["cases"].append(dict(value=v, ok=True, feasible=r.feasible,
-                                     misses=[k for k, c in r.cons.items() if c < -1e-4],
+                                     misses=[k for k, c in r.cons.items() if c < -1e-4 and k != "endurance"],
+                                     endurance=endurance_status(b["loiter_max_min"]),
+                                     loiter_min=b["loiter_max_min"],
                                      d_loiter_min=b["loiter_max_min"] - base["loiter_max_min"],
                                      takeoff_m=p["takeoff"]["s"], landing_m=p["s_landing"], m=r.m))
         rows.append(row)
@@ -283,7 +332,63 @@ def wheel_study(best):
     return rows
 
 
-def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=None, taper=None):
+CONS_LABELS = {
+    "esc_available": "ESC in the catalog for the current / cells",
+    "motor_station": "Motor station (fraction of span)",
+    "roll_mode": "Roll-mode time constant (MIL-F-8785C)",
+    "dutch_roll": "Dutch-roll damping (MIL-F-8785C)",
+    "spiral": "Spiral mode time-to-double (MIL-F-8785C)",
+    "short_period": "Pitch short-period damping",
+    "phugoid": "Phugoid damping",
+    "stall_speed": "Landing stall speed (cap)",
+    "brake_fits": "Wheel brake fits the main wheel",
+    "nose_gear_fits": "Nose gear fits the fuselage",
+    "prop_data_range": "Prop inside the APC data RPM range",
+    "converged": "Sizing loop converged",
+}
+BINARY_CONS = ("esc_available", "brake_fits", "nose_gear_fits", "prop_data_range", "converged")
+
+
+def constraint_row(best, k):
+    """(label, value, limit) of a constraint that has no hand-written report row."""
+    d = best.detail
+    if k in BINARY_CONS:
+        return CONS_LABELS[k], ("yes" if best.cons[k] >= -1e-4 else "NO"), "yes"
+    if k == "motor_station":
+        g = d["geom"]
+        return CONS_LABELS[k], f"{g.y_eng / g.b:.3f} b", f"<= {P.max_motor_station_frac:.3f}"
+    if k == "stall_speed":
+        return CONS_LABELS[k], f"{best.vs:.2f} m/s", (f"<= {P.stall_speed_max_ms:.1f}"
+                                                      if P.stall_speed_max_ms else "none")
+    return CONS_LABELS.get(k, k), "", "margin"
+
+
+def missed(best):
+    """{constraint: margin} of every constraint the design misses (same test as Result.feasible)."""
+    if not best.ok:
+        return {"evaluation": -1.0}
+    return {k: v for k, v in best.cons.items() if v < -1e-4}
+
+
+def verdict_line(best):
+    m = missed(best)
+    if not m:
+        return f" VERDICT: FEASIBLE - meets all {len(best.cons)} constraints"
+    return (f" VERDICT: INFEASIBLE - misses {len(m)} of {len(best.cons)} constraints: "
+            + ", ".join(f"{k} ({v * 100:+.2f}%)" for k, v in m.items()))
+
+
+def print_verdict(best):
+    print("\n" + verdict_line(best))
+
+
+def alt_score(r):
+    """Objective score of an alternative (a Result, or a stored one from design_point.json)."""
+    s = getattr(r, "score", None)
+    return float(s) if s is not None else float("nan")
+
+
+def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=None, taper=None, study_note=None):
     d = best.detail
     g, perf, bmf, ms, batt = d["geom"], d["perf"], d["bmf"], d["masses"], d["battery"]
     lo, cl, to = perf["loiter"], perf["climb"], perf["takeoff"]
@@ -299,6 +404,7 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
           f"P/W {cdiag['design'][1]:.1f} W/N (installed shaft)   search {runtime:.0f} s")
     print(f" Atmosphere: {P.field_elevation_m:.0f} m, ISA{P.isa_temp_offset_K:+.0f} K, "
           f"rho = {d['atm'].rho:.4f} kg/m^3")
+    print(verdict_line(best))
 
     print("\n REQUIREMENTS / CONSTRAINTS                         value        limit    margin")
     rows = [
@@ -326,9 +432,24 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
         ("Engine-out aileron", f"{abs(d['lateral']['engine_out']['aileron_frac']):.0%}", f"<= {P.trim_aileron_max_frac:.0%}", best.cons["engine_out_aileron"]),
         ("Directional stability Cn_beta", f"{d['lateral']['derivatives']['cn_beta']:.3f}/rad", "> 0", best.cons["cn_beta"]),
     ]
+    rows.insert(2, (f"  vs the {P.endurance_min:g} min requirement", "", f">= {P.endurance_min:.1f}",
+                    bmf["loiter_max_min"] / P.endurance_min - 1))
+    shown = {"endurance", "takeoff_roll_grass", "takeoff_roll_pavement", "landing_roll_grass",
+             "landing_roll_pavement", "balked_landing", "span", "climb_rate", "climb_gradient", "motor_current",
+             "battery_current", "spar_fits", "tip_reynolds", "roll_helix", "elevator_authority",
+             "crosswind_rudder", "crosswind_aileron", "engine_out_aileron", "cn_beta"}
+    for k, v in best.cons.items():          # every other constraint (incl. ones added later to CONS_KEYS)
+        if k not in shown:
+            name, val, lim = constraint_row(best, k)
+            rows.append((name, val, lim, ("pass/fail", v) if k in BINARY_CONS else v))
     for name, val, lim, mar in rows:
-        ms_ = "" if mar is None else (f"{mar * 100:+6.1f}%" + ("  ACTIVE" if abs(mar) < 0.02 else ""))
+        if isinstance(mar, tuple):                # pass/fail check: no margin to show
+            ms_ = "   ok" if mar[1] >= -1e-4 else "  MISSED"
+        else:
+            ms_ = "" if mar is None else (f"{mar * 100:+6.1f}%" + ("  ACTIVE" if abs(mar) < 0.02 else "")
+                                          + ("  MISSED" if mar < -1e-4 else ""))
         print(f"  {name:46s} {val:>11s} {lim:>10s}  {ms_}")
+    print_verdict(best)
 
     print("\n CONFIGURATION")
     print(f"  Wing   S={g.S:.4f} m^2  b={g.b:.3f} m  AR={g.AR:.2f}  taper={g.wing.taper:.3f}  "
@@ -436,25 +557,31 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
         if v > 0:
             print(f"  {k:18s} {v * 1000:7.1f} g  {v / best.m * 100:5.1f}%")
 
-    print("\n ALTERNATIVES (next-lightest feasible designs)")
+    print("\n ALTERNATIVES (next-best feasible designs by objective score, distinct motor/prop/battery)")
     for r in alts:
-        print(f"  {r.m:.3f} kg  {r.combo.label()}")
+        sc = alt_score(r)
+        print(f"  score {f'{sc:.4f} kg' if math.isfinite(sc) else '(not stored)'}  mass {r.m:.3f} kg  "
+              f"{r.combo.label()}")
 
     print("\n SENSITIVITY (design frozen at the point above; ranked by worst impact on any requirement)")
-    print("   'MISSES' = the frozen design would miss a requirement -> margin needed / measure it")
+    print(f"   'MISSES' = the frozen design would miss a requirement -> margin needed / measure it;  "
+          f"'below {endurance_target():g} min design target' = still meets the {P.endurance_min:g} min requirement")
     for row in sens[:12]:
         cs = "   ".join(
             f"{c['value']:g}: {c['d_loiter_min']:+5.1f} min, TO {c['takeoff_m']:.0f} m, LDG {c['landing_m']:.0f} m"
-            + ("" if c["feasible"] else " MISSES " + "+".join(c["misses"])) if c.get("ok") else f"{c['value']:g}: failed"
+            + case_tag(c) if c.get("ok") else f"{c['value']:g}: failed"
             for c in row["cases"])
+        if all(c.get("ok") and abs(c["d_loiter_min"]) < 1e-6 and abs(c["m"] - best.m) < 1e-7 for c in row["cases"]):
+            why = (f": {batt.chemistry} pack" if row["param"].startswith("lipo_") and batt.chemistry != "LiPo" else "")
+            cs += f"   (no effect on this design{why})"
         print(f"  {row['param']:24s} (now {row['base']:g})  {cs}")
 
-    if twist:
-        print_twist(twist, best)
-    if stall:
-        print_stall(stall, best)
-    if taper:
-        print_taper(taper, best)
+    for k, rows_, fn in (("twist_study", twist, print_twist), ("stall_study", stall, print_stall),
+                         ("taper_study", taper, print_taper)):
+        if rows_:
+            fn(rows_, best)
+            if study_note and study_note.get(k):
+                print(f"  NOTE: {study_note[k]}")
     if wheels_:
         print_wheels(wheels_)
 
@@ -462,6 +589,8 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
     for p in P.all():
         if p.measure:
             print(f"  - {p.name} = {p.value} {p.units}: {p.source}")
+    print(line)
+    print(verdict_line(best))
     print(line)
 
 
@@ -709,16 +838,26 @@ def _clean(o):
     return str(o)
 
 
-def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper=None):
+def _study_json(rows):
+    """Trade-study rows for the JSON (without the in-memory Result each row carries)."""
+    return _clean([{k: v for k, v in r.items() if k != "_result"} for r in rows]) if rows else None
+
+
+def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper=None, study_ts=None):
     d = best.detail
     g, perf, bmf = d["geom"], d["perf"], d["bmf"]
+    gen = time.strftime("%Y-%m-%d %H:%M")
     conv = lambda v: (_f(v, 6) if isinstance(v, (float, np.floating, int)) and not isinstance(v, bool) else v)
 
     def surf(s):
         return {k: _f(v, 5) for k, v in vars(s).items()}
 
     return {
-        "generated": time.strftime("%Y-%m-%d %H:%M"),
+        "generated": gen,
+        "feasible": best.feasible,
+        "missed_constraints": {k: _f(v, 4) for k, v in missed(best).items()},
+        "study_generated": {k: v or gen for k, v in (study_ts or {}).items()},
+        "discrete_picks": _clean(d.get("picks")),
         "takeoff_mass_kg": _f(best.m, 4),
         "wing_loading_N_m2": _f(best.m * G0 / g.S, 2),
         "power_loading_W_N": _f(cdiag["design"][1], 3),
@@ -747,8 +886,8 @@ def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper
         "loads": {"n_limit": _f(d["winfo"]["n_limit"], 3), "n_ultimate": _f(d["winfo"]["n_ult"], 3),
                   "V_C_ms": _f(d["V_C"], 3)},
         "controls": controls_json(best),
-        "twist_study": twist if twist else None,
-        "taper_study": _clean(taper) if taper else None,
+        "twist_study": _study_json(twist),
+        "taper_study": _study_json(taper),
         "thrust_in_flight": flight_thrust_table(best),
         "parts": _parts(best),
         "engine_out": {k: _f(v, 4) for k, v in d["engine_out"].items()},
@@ -766,7 +905,7 @@ def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper
                            "roll_grass_without_crow_m": perf.get("s_landing_nocrow"),
                            "mu_grass": perf["mu_grass"], "mu_pavement": perf["mu_pavement"]}),
         "wheel_study": _clean(wheels_) if wheels_ else None,
-        "stall_study": _clean(stall) if stall else None,
+        "stall_study": _study_json(stall),
         "performance": {"takeoff_roll_m": _f(perf["takeoff"]["s"], 2),
                         "takeoff_roll_pavement_m": _f(perf["takeoff_pavement"]["s"], 2),
                         "landing_roll_m": _f(perf["s_landing"], 2),
@@ -784,7 +923,8 @@ def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper
         "layout": layout(best),
         "design_variables": dict(zip(sizing.X_NAMES, [_f(v, 5) for v in best.x])),
         "design_variable_bounds": dict(zip(sizing.X_NAMES, [list(b) for b in sizing.X_BOUNDS])),
-        "alternatives": [{"mass_kg": _f(r.m, 4), "score_kg": _f(getattr(r, "score", r.m), 4),
+        "alternatives": [{"mass_kg": _f(r.m, 4),
+                          "score_kg": _f(alt_score(r), 5) if math.isfinite(alt_score(r)) else None,
                           "label": r.combo.label()} for r in alts],
         "sensitivity": [{"param": r["param"], "base": r["base"],
                          "cases": [{k: conv(v) for k, v in c.items()} for c in r["cases"]]} for r in sens],
@@ -793,91 +933,186 @@ def to_json(best, alts, cdiag, sens, twist=None, wheels_=None, stall=None, taper
     }
 
 
-def _load_design_point():
-    """Re-build the saved design (parts + design variables) for --evaluate."""
-    with open(os.path.join(OUT, "design_point.json")) as f:
+def _load_design_point(path=None):
+    """Re-build the saved design (parts + design variables + discrete picks) for
+    --evaluate. Without stored picks (older JSON) evaluate() re-chooses them."""
+    with open(path or os.path.join(OUT, "design_point.json")) as f:
         j = json.load(f)
     s = j["selection"]
     batt = {b.name: b for b in real_batteries()}[s["battery"]]
     combo = sizing.Combo(s["wing_airfoil"], s["wing_construction"], s["motor"], s["prop"], battery=batt,
                          controls=s.get("control_config", "flaps"),
                          tip_airfoil=s.get("wing_tip_airfoil"), washout=s.get("wing_washout_deg", 0.0),
-                         taper=s.get("wing_taper"))
+                         taper=s.get("wing_taper"), picks=j.get("discrete_picks"))
     x = [j["design_variables"][k] for k in sizing.X_NAMES if k in j["design_variables"]]
-    alts = [SimpleNamespace(m=a["mass_kg"], combo=SimpleNamespace(label=(lambda l=a["label"]: l)))
-            for a in j.get("alternatives", [])]
+    alts = []
+    for a in j.get("alternatives", []):
+        sc = a.get("score_kg")
+        if sc is not None and abs(sc - a["mass_kg"]) < 1e-9:
+            sc = None                       # older files stored the mass here (getattr fallback)
+        alts.append(SimpleNamespace(m=a["mass_kg"], score=sc, combo=SimpleNamespace(label=(lambda l=a["label"]: l))))
     return sizing.evaluate(x, combo), alts
 
 
+STUDIES = (("twist_study", "twist", "[F ] twist trade study (tip airfoil x washout, each re-optimized) ...",
+            sizing.twist_study),
+           ("stall_study", "stall", "[G ] stall-speed trade study (lightest design at each stall-speed cap) ...",
+            sizing.stall_study),
+           ("taper_study", "taper", "[I ] taper trade study (fixed taper ratios, each re-optimized) ...",
+            sizing.taper_study))
+
+
+def _parse(argv):
+    import argparse
+    ap = argparse.ArgumentParser(prog="conceptual.py", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--evaluate", action="store_true",
+                    help="skip the search; re-evaluate the saved design point with the current inputs")
+    ap.add_argument("--twist", action="store_true", help="with --evaluate: re-run the twist trade study")
+    ap.add_argument("--stall", action="store_true", help="with --evaluate: re-run the stall-speed trade study")
+    ap.add_argument("--taper", action="store_true", help="with --evaluate: re-run the taper trade study")
+    ap.add_argument("--workers", type=int, default=None, help="worker processes (default: all cores; 0 = inline)")
+    ap.add_argument("--job-timeout", type=float, default=None,
+                    help=f"per-job timeout in the pool, s (default {sizing.JOB_TIMEOUT_S:.0f} or SIZING_JOB_TIMEOUT_S)")
+    ap.add_argument("--max-combos", type=int, default=None,
+                    help="RESTRICTED search over N powertrains (pipeline / pool test only; or SIZING_MAX_COMBOS)")
+    ap.add_argument("--out", default=None, help="output directory (default conceptual-design/outputs)")
+    return ap.parse_args(argv)
+
+
+class _Tee:
+    """stdout -> terminal AND a buffer (saved as report.txt)."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, s):
+        for st in self.streams:
+            st.write(s)
+        return len(s)
+
+    def flush(self):
+        for st in self.streams:
+            st.flush()
+
+
+def first_feasible(final):
+    """Re-evaluate the search results from scratch (with their discrete picks) and
+    return the first that still passes every constraint, plus the rest. None
+    passing is an ERROR - an infeasible design is never written silently."""
+    for i, cand in enumerate(final):
+        best = sizing.evaluate(cand.x, cand.combo)
+        if best.feasible:
+            return best, final[i:]
+        print(f"[!] candidate {i} failed re-evaluation ({cand.combo.label()}): "
+              + ", ".join(missed(best)))
+    raise SystemExit(f"ERROR: none of the {len(final)} search candidates passes every constraint when "
+                     "re-evaluated - nothing written (search / re-evaluation mismatch)")
+
+
+def compete(best, cands):
+    """Trade-study designs (re-evaluated with the NOMINAL parameters - the stall
+    study ran under its own cap) compete with the search result; the better
+    (feasible first, then lower score) becomes the design point."""
+    winner = best
+    for c in cands:
+        r = sizing.evaluate(c.x, c.combo)
+        if sizing.better(winner, r) is r and (not winner.feasible or r.score < winner.score - 1e-6):
+            winner = r
+    if winner is not best:
+        print(f"[J ] a trade-study design beats the search result: score {winner.score:.5f} vs "
+              f"{best.score:.5f} kg ({winner.combo.label()}, x = {tuple(round(float(v), 5) for v in winner.x)})"
+              " -> adopted as the design point")
+    return winner
+
+
 def main(argv):
-    """--evaluate : skip the search; re-evaluate the saved design point with the
-    current parameters/data (use after replacing an estimate with a measurement)."""
-    os.makedirs(OUT, exist_ok=True)
+    """See the module docstring for the flags. Returns the exit status: 0 when
+    the reported design meets every constraint, 1 when it misses any."""
+    args = _parse(argv)
+    out = os.path.abspath(args.out) if args.out else OUT
+    os.makedirs(out, exist_ok=True)
+    buf, stdout = io.StringIO(), sys.stdout
+    sys.stdout = _Tee(stdout, buf)
+    try:
+        code = _main(args, out)
+    finally:
+        sys.stdout = stdout
+    with open(os.path.join(out, "report.txt"), "w") as f:
+        f.write(buf.getvalue())
+    print(f" wrote {_rel(out)}/report.txt")
+    return code
+
+
+def _main(args, out):
     t0 = time.time()
-    if "--evaluate" in argv:
-        best, alts = _load_design_point()
-        print("[--evaluate] re-evaluated the saved design point (no search)")
-    else:
-        final = sizing.run(verbose=True)
-        # safety net: re-evaluate from scratch and keep the first candidate that
-        # still passes every constraint (guards against search/report mismatch)
-        for i, cand in enumerate(final):
-            best = sizing.evaluate(cand.x, cand.combo)
-            if best.feasible:
-                break
-            print(f"[!] candidate {i} failed re-evaluation ({cand.combo.label()}), trying next")
-        final = final[i:]
-        seen, alts = {(best.combo.motor, best.combo.prop, best.combo.battery.name)}, []
-        for r in final[1:]:
-            k = (r.combo.motor, r.combo.prop, r.combo.battery.name)
-            if k not in seen:
-                seen.add(k)
-                alts.append(r)
-            if len(alts) == 5:
-                break
-    runtime = time.time() - t0
-    twist = stall = taper = None
-    if "--evaluate" in argv:              # keep the previous run's trade studies unless recomputed
-        try:
-            with open(os.path.join(OUT, "design_point.json")) as f:
+    src = os.path.join(out, "design_point.json")
+    if not os.path.exists(src):
+        src = os.path.join(OUT, "design_point.json")
+    with sizing.Pool(args.workers, timeout=args.job_timeout) as pool:
+        prev = {}
+        if args.evaluate:
+            best, alts = _load_design_point(src)
+            with open(src) as f:
                 prev = json.load(f)
-            twist, stall, taper = prev.get("twist_study"), prev.get("stall_study"), prev.get("taper_study")
-        except (OSError, ValueError):
-            pass
-    if "--evaluate" not in argv or "--twist" in argv:
-        print("[F ] twist trade study (tip airfoil x washout, each re-optimized) ...")
-        twist = sizing.twist_study(best)
-    if "--evaluate" not in argv or "--stall" in argv:
-        print("[G ] stall-speed trade study (lightest design at each stall-speed cap) ...")
-        stall = sizing.stall_study(best)
-    if "--evaluate" not in argv or "--taper" in argv:
-        print("[I ] taper trade study (fixed taper ratios, each re-optimized) ...")
-        taper = sizing.taper_study(best)
+            print(f"[--evaluate] re-evaluated the saved design point (no search): {_rel(src)}")
+        else:
+            final = sizing.run(verbose=True, pool=pool, limit=args.max_combos)
+            best, final = first_feasible(final)
+            seen, alts = {(best.combo.motor, best.combo.prop, best.combo.battery.name)}, []
+            for r in final[1:]:
+                k = (r.combo.motor, r.combo.prop, r.combo.battery.name)
+                if k not in seen:
+                    seen.add(k)
+                    alts.append(r)
+                if len(alts) == 5:
+                    break
+        runtime = time.time() - t0
+        studies, study_ts, study_note, fresh = {}, {}, {}, []
+        for key, flag, msg, fn in STUDIES:
+            if not args.evaluate or getattr(args, flag):
+                print(msg)
+                studies[key] = fn(best, pool=pool)
+                study_ts[key] = None              # = this run (to_json stamps it)
+                fresh.append(studies[key])
+            elif prev.get(key):              # --evaluate: the earlier search's study, marked as such
+                studies[key] = prev[key]
+                study_ts[key] = (prev.get("study_generated") or {}).get(key) or prev.get("generated", "?")
+                study_note[key] = (f"from the run of {study_ts[key]} - NOT re-run by --evaluate (add --{flag}); "
+                                   "the design point or the inputs may have changed since")
+    best = compete(best, sizing.study_results(*fresh))
+    twist, stall, taper = (studies.get(k) for k in ("twist_study", "stall_study", "taper_study"))
     print("[H ] wheel trade study ...")
     wheels_ = wheel_study(best)
     print("[E ] sensitivity study ...")
     sens = sensitivity(best)
     cdiag = constraints.compute(best)
-    constraints.plot(cdiag, os.path.join(OUT, "constraint_diagram.png"),
+    constraints.plot(cdiag, os.path.join(out, "constraint_diagram.png"),
                      f"Constraint diagram - {best.m:.2f} kg, {best.combo.motor} + {best.combo.prop}")
-    with open(os.path.join(OUT, "design_point.json"), "w") as f:
-        json.dump(to_json(best, alts, cdiag, sens, twist, wheels_, stall, taper), f, indent=2, default=str)
-    report(best, alts, cdiag, sens, runtime, twist, wheels_, stall, taper)
+    jp = os.path.join(out, "design_point.json")
+    with open(jp, "w") as f:
+        json.dump(to_json(best, alts, cdiag, sens, twist, wheels_, stall, taper, study_ts), f, indent=2,
+                  default=str)
+    if args.max_combos or sizing.max_combos():
+        print("\n [!] RESTRICTED SEARCH (--max-combos / SIZING_MAX_COMBOS): pipeline test, NOT a design result")
+    report(best, alts, cdiag, sens, runtime, twist, wheels_, stall, taper, study_note)
     import print_design
     import print_dimensions
     import print_parts
     import print_performance
-    jp = os.path.join(OUT, "design_point.json")
-    print_design.write(jp, os.path.join(OUT, "design_parameters.txt"))
-    print_dimensions.write(jp, os.path.join(OUT, "dimensions.txt"))
+    print_design.write(jp, os.path.join(out, "design_parameters.txt"))
+    print_dimensions.write(jp, os.path.join(out, "dimensions.txt"))
     import glob
-    for old in glob.glob(os.path.join(OUT, "airfoils", "*.dat")):     # only the current design's sections
+    for old in glob.glob(os.path.join(out, "airfoils", "*.dat")):     # only the current design's sections
         os.remove(old)
-    print_dimensions.write_airfoils(jp, os.path.join(OUT, "airfoils"))
-    print_parts.write(jp, os.path.join(OUT, "parts_list.txt"), os.path.join(OUT, "parts_list.csv"))
-    print_performance.write(jp, os.path.join(OUT, "performance.txt"))
-    print(f" wrote {os.path.relpath(OUT)}/design_point.json, design_parameters.txt, dimensions.txt, "
+    print_dimensions.write_airfoils(jp, os.path.join(out, "airfoils"))
+    print_parts.write(jp, os.path.join(out, "parts_list.txt"), os.path.join(out, "parts_list.csv"))
+    print_performance.write(jp, os.path.join(out, "performance.txt"))
+    print(f" wrote {_rel(out)}/design_point.json, design_parameters.txt, dimensions.txt, "
           f"parts_list.txt/.csv, performance.txt, airfoils/*.dat, constraint_diagram.png")
+    if not best.feasible:
+        print(f"[!] the design point is INFEASIBLE - misses {', '.join(missed(best))} (exit status 1)")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
