@@ -1,7 +1,7 @@
 numpy>=2.0
 scipy>=1.13
 matplotlib>=3.8
-pandas>=2.2
-neuralfoil>=0.3     # pulls in aerosandbox (used by preliminary design)
-plotly>=5.20       # interactive 3-D view (preliminary-design/visualize.py)
-pytest>=8.0
+neuralfoil>=0.3            # airfoil polars (conceptual-design); pulls in aerosandbox
+aerosandbox>=4.2.7,<4.3    # imported directly (conceptual controls/lateral, preliminary design); the range neuralfoil 0.3.3 requires
+plotly>=5.20               # interactive 3-D view (preliminary-design/visualize.py)
+pytest>=8.0                # conceptual-design/tests
