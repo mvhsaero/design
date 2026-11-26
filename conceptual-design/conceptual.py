@@ -365,9 +365,12 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
     el, ru, stb = cj["elevator"], cj["rudder"], cj["stability"]
     print(f"  Elevator: {el['chord_fraction']:.0%} chord, {el['span_fraction']:.0%} span, up to {el['throw_deg']:.0f} deg up "
           f"trusted (flare {el.get('throw_landing_flare_deg', 0):.0f}, approach {el.get('throw_approach_deg', 0):.0f}, "
-          f"takeoff {el.get('throw_takeoff_deg', 0):.0f}); "
+          f"takeoff {el.get('throw_takeoff_deg', 0):.0f}, flap speed {el.get('throw_flap_speed_deg', 0):.0f}); "
           f"authority {el['authority_ratio']:.2f}x required (landing trim {el['ratio_landing_trim']:.2f}, approach {el.get('ratio_approach_trim', 0):.2f}, "
-          f"takeoff {el['ratio_takeoff']:.2f})")
+          f"takeoff {el['ratio_takeoff']:.2f}, flaps-down trim at V_F {el.get('ratio_flap_speed_trim', 0):.2f})")
+    if el.get("V_flap_ext_ms"):
+        print(f"  Flaps-down speed range up to V_F {el['V_flap_ext_ms']:.1f} m/s (stabilizer {el['alpha_tail_flap_speed_deg']:+.1f} deg "
+              f"there, {el['alpha_tail_approach_deg']:+.1f} deg on approach - trims without stalling)")
     print(f"  Rudder:   {ru['chord_fraction']:.0%} chord, {ru['span_fraction']:.0%} height; engine-out needs "
           f"{ru['engine_out_deg']:.1f} deg of {ru['throw_usable_deg']:.1f} trusted, crosswind {ru['crosswind_deg']:.1f} deg")
     print(f"  Stabilizer {stb['stabilizer_area_m2']:.4f} m^2 (tail-volume value {stb['stabilizer_area_tail_volume_m2']:.4f})")
@@ -563,7 +566,7 @@ def layout(best):
                      "hinge_x_root": r(hinge(x_tail, ht.c_root, el["cf"])),
                      "hinge_x_tip": r(hinge(x_tail, ht.c_tip, el["cf"])),
                      "throw_up_deg": _f(max(el.get(k, el["throw"]) for k in ("throw_land", "throw_approach",
-                                                                               "throw_takeoff")), 2),
+                                                                               "throw_takeoff", "throw_flap_speed")), 2),
                      "servo_throw_deg": P.elevator_max_deg},
         "vtail": surf_block(vt, x_tail, {"z_root": r(0.2 * g.fus_h), "height": r(vt.b),
                                          "airfoil": P.tail_airfoil}),
@@ -629,7 +632,7 @@ def controls_json(best):
            "flaps": None,
            "elevator": {"chord_fraction": tl["elevator"]["cf"],
                         "throw_deg": _f(max(tl["elevator"].get(k, tl["elevator"]["throw"]) for k in
-                                            ("throw_land", "throw_approach", "throw_takeoff")), 2),
+                                            ("throw_land", "throw_approach", "throw_takeoff", "throw_flap_speed")), 2),
                         "throw_landing_flare_deg": _f(tl["elevator"].get("throw_land", 0.0), 2),
                         "throw_approach_deg": _f(tl["elevator"].get("throw_approach", 0.0), 2),
                         "throw_takeoff_deg": _f(tl["elevator"].get("throw_takeoff", 0.0), 2),
@@ -637,7 +640,12 @@ def controls_json(best):
                         "authority_ratio": _f(tl["elevator"]["ratio"], 3),
                         "ratio_landing_trim": _f(tl["elevator"]["ratio_land"], 3),
                         "ratio_approach_trim": _f(tl["elevator"].get("ratio_approach", 0.0), 3),
-                        "ratio_takeoff": _f(tl["elevator"]["ratio_takeoff"], 3)},
+                        "ratio_takeoff": _f(tl["elevator"]["ratio_takeoff"], 3),
+                        "ratio_flap_speed_trim": _f(tl["elevator"].get("ratio_flap_speed", 0.0), 3),
+                        "throw_flap_speed_deg": _f(tl["elevator"].get("throw_flap_speed", 0.0), 2),
+                        "V_flap_ext_ms": _f(tl.get("V_flap_ext"), 3) if tl.get("V_flap_ext") else None,
+                        "alpha_tail_approach_deg": _f(tl.get("alpha_t_approach_deg", 0.0), 2),
+                        "alpha_tail_flap_speed_deg": _f(tl.get("alpha_t_flap_speed_deg") or 0.0, 2)},
            "rudder": {"chord_fraction": lat.get("rudder_cf", eo.get("rudder_cf")),
                       "throw_usable_deg": _f((lat.get("engine_out") or {}).get("rudder_usable_deg",
                                                                               eo.get("rudder_defl_usable", 0)), 2),

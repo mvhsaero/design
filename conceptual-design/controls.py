@@ -14,10 +14,15 @@ Results are interpolated between Reynolds-number buckets so they vary smoothly.
               landing CLmax (lifting line, critical section).
   Flaperons : alternative - full-span surfaces that droop as flaps and still
               meet the roll requirement about the drooped position.
-  Elevator  : (a) trim at landing CLmax and on approach (1.3 V_s), flaps down, forward CG;
+  Elevator  : (a) trim at landing CLmax, on approach (1.3 V_s) and at the top of the
+              flaps-down speed range (design flap speed, 14 CFR 23.345) - flaps down,
+              forward CG, stabilizer attached (no tailplane stall);
               (b) takeoff rotation about the main wheels at liftoff speed,
               forward CG. Neutral point from the tail-volume relation plus
               the fuselage (Raymer eq. 16.25, K_fus of Fig. 16.14).
+              Stabilizer lift: one-station lifting line on the NeuralFoil section
+              (tail_state) - the section works at the effective angle, so the
+              3-D tail stalls at a larger geometric angle than the section.
   Stabilizer: SCISSOR PLOT (P.htail_sizing = 'scissor'): the CG band width
               comes from the as-built CG scatter (weights.cg_budget); its aft
               end sits on the stability line (static margin >= minimum), its
@@ -170,6 +175,98 @@ class FlapSection:
             cl += wt * float(np.interp(alpha_deg, ALPHAS, c))
             conf += wt * float(np.interp(alpha_deg, ALPHAS, cf))
         return cl, conf
+
+
+# =====================================================================
+# Stabilizer section model (lifting line, attached-flow range)
+# =====================================================================
+TAIL_ALPHAS = np.arange(-16.0, 16.01, 0.5)    # the stabilizer works at large NEGATIVE angles on approach
+
+
+@lru_cache(maxsize=4096)
+def _tail_sweep(af_name, cf, delta, re_key, conf_min):
+    """NeuralFoil sweep of the stabilizer section with the elevator at `delta` (deg, + = TE down) over
+    TAIL_ALPHAS, plus its attached-flow range [a_neg, a_pos]: walking out from the zero-lift angle, the
+    first lift peak on each side (section stall) or the last trusted point, whichever comes first."""
+    import aerosandbox as asb
+    import neuralfoil as nf
+    af = asb.Airfoil(af_name)
+    if abs(delta) > 1e-9:
+        af = af.add_control_surface(deflection=float(delta), hinge_point_x=1 - cf)
+    r = nf.get_aero_from_coordinates(af.coordinates, alpha=TAIL_ALPHAS, Re=float(re_key), model_size="xlarge")
+    cl, cd, conf = np.ravel(r["CL"]), np.ravel(r["CD"]), np.ravel(r["analysis_confidence"])
+    i0 = int(np.argmin(np.abs(cl)))                      # nearest the zero-lift angle
+    ends = []
+    for step in (-1, 1):
+        i = i0
+        while 0 <= i + step < len(cl) and conf[i + step] >= conf_min and (cl[i + step] - cl[i]) * step > 0:
+            i += step
+        ends.append(float(TAIL_ALPHAS[i]))
+    return cl, cd, conf, ends[0], ends[1]
+
+
+class TailSection:
+    """Stabilizer section with the elevator at `delta` (deg, + = TE down), interpolated between Reynolds
+    buckets. health(alpha) >= 0 where the flow is attached AND NeuralFoil is trusted."""
+
+    def __init__(self, af_name, cf, delta, re):
+        lo, hi, w = _buckets(re)
+        a = _tail_sweep(af_name, float(cf), float(delta), lo, P.foil_conf_min)
+        b = _tail_sweep(af_name, float(cf), float(delta), hi, P.foil_conf_min)
+        self._cl, self._cd, self._cf = ((1 - w) * a[i] + w * b[i] for i in range(3))
+        self.a_neg, self.a_pos = (1 - w) * a[3] + w * b[3], (1 - w) * a[4] + w * b[4]
+
+    def cl(self, alpha_deg):
+        return float(np.interp(alpha_deg, TAIL_ALPHAS, self._cl))
+
+    def cd(self, alpha_deg):
+        return float(np.interp(alpha_deg, TAIL_ALPHAS, self._cd))
+
+    def health(self, alpha_deg):
+        """> 0 inside the attached, trusted range (degrees-scale margin to the nearest limit)"""
+        conf = float(np.interp(alpha_deg, TAIL_ALPHAS, self._cf))
+        return min(10.0 * (conf - P.foil_conf_min), alpha_deg - self.a_neg, self.a_pos - alpha_deg)
+
+
+def tail_state(af_name, cf, delta, alpha_geo_rad, re, a_t, a2t):
+    """3-D stabilizer at geometric angle alpha_geo with the elevator (span fraction elevator_span_frac) at
+    `delta` deg. Lifting line (one station): the section works at the EFFECTIVE angle
+        alpha_e = alpha_geo - K cl(alpha_e),   K = 1/a_t - 1/a2t   (induced angle per unit lift),
+    so CL = cl(alpha_e) reproduces the 3-D slope a_t in the linear range and the section stalls at its own
+    2-D angle - the tail stalls at a larger GEOMETRIC angle than the section (by the induced angle).
+    Returns dict(CL, cd (section profile, span-averaged), alpha_e_deg, health (>= 0: attached + trusted))."""
+    f = P.elevator_span_frac
+    s0 = TailSection(af_name, cf, 0.0, re)
+    sd = s0 if abs(delta) < 1e-9 else TailSection(af_name, cf, delta, re)
+    K = math.degrees(1.0 / a_t - 1.0 / a2t)            # deg per unit cl
+    ag = math.degrees(alpha_geo_rad)
+    blend = lambda a: s0.cl(a) + f * (sd.cl(a) - s0.cl(a))
+    ae = ag * a_t / a2t                                  # linear-range starting guess
+    for _ in range(60):                                  # contraction: |d/da| = K a2t (~0.4-0.5) < 1
+        new = ag - K * blend(ae)
+        if abs(new - ae) < 1e-7:
+            break
+        ae = 0.5 * (ae + new)
+    cd = (1 - f) * s0.cd(ae) + f * sd.cd(ae)
+    return dict(CL=blend(ae), cd=cd, alpha_e_deg=ae, health=min(s0.health(ae), sd.health(ae)))
+
+
+def tail_stall_boundary(af_name, cf, re, a_t, a2t, side=-1):
+    """Geometric angle [rad] and CL at which the stabilizer with the elevator neutral leaves its attached,
+    trusted range on the negative (side=-1) or positive (+1) side."""
+    s0 = TailSection(af_name, cf, 0.0, re)
+    K = math.degrees(1.0 / a_t - 1.0 / a2t)
+    lim = s0.a_neg if side < 0 else s0.a_pos
+    a = np.arange(0.0, side * 16.0 + side * 1e-9, side * 0.25)
+    h = np.array([s0.health(x) for x in a])
+    bad = np.flatnonzero(h < 0)
+    if len(bad):
+        j = int(bad[0])
+        ae = a[j - 1] + (a[j] - a[j - 1]) * h[j - 1] / (h[j - 1] - h[j]) if j > 0 else a[0]
+    else:
+        ae = lim
+    CL = s0.cl(ae)
+    return math.radians(ae + K * CL), CL
 
 
 def max_usable_deflection(af_name, cf, re, d_max, step=2.0):
@@ -410,6 +507,16 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
     CL_ap = W / (0.5 * rho * V_ap ** 2 * S)
     CLt_req_ap = (cm_land + CL_ap * (h_fwd - h_ac)) / (eta_t * V_H)
     alpha_t_ap = (wcfg.alpha_root(CL_ap) - i_w) - 2 * CL_ap / (math.pi * AR) + i_t
+    # (a3) flaps-down trim at the top of the flap-extended speed range, forward CG: the lowest wing CL
+    #      flown with the flaps down puts the stabilizer at its most negative angle - it must still trim
+    #      there without stalling (tailplane stall: a stalled tail drops its download and pitches the nose
+    #      down, and up-elevator then makes it worse). Its margin to stall covers gusts and speed
+    #      excursions on approach.
+    V_fe = flap_extended_speed(perf["V_s"], V_sl) if cfg == "landing" else None
+    if V_fe is not None:
+        CL_fe = W / (0.5 * rho * V_fe ** 2 * S)
+        CLt_req_fe = (cm_land + CL_fe * (h_fwd - h_ac)) / (eta_t * V_H)
+        alpha_t_fe = (wcfg.alpha_root(CL_fe) - i_w) - 2 * CL_fe / (math.pi * AR) + i_t
 
     # takeoff, two techniques (forward CG, flaps up, full capped thrust at liftoff):
     #  "rotate": fuselage level on the ground, elevator rotates the nose up about the
@@ -442,26 +549,25 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
     stance_deg = math.degrees(aero.clean.alpha_root(CL_lof) - i_w)
 
     def tail_cl(cf, alpha_rad, re_t=re_t):
-        """3-D stabilizer CL with elevator full up: the largest trusted throw,
-        interpolated where NeuralFoil's confidence crosses foil_conf_min (continuous,
-        so the sizing loop does not jump between 2.5-deg steps)."""
-        ad = math.degrees(alpha_rad)
-        cl0, _ = FlapSection(tail_af.name, cf, 0.0).cl_at(ad, re_t)
-        prev = None                                      # (deflection, cl, conf) of the last trusted step
+        """3-D stabilizer CL with the elevator full up: the largest throw that keeps the stabilizer
+        attached and trusted (tail_state), interpolated where the health crosses zero (continuous, so the
+        sizing loop does not jump between 2.5-deg steps). A stabilizer already stalled with the elevator
+        neutral gets no up-elevator credit, and its download falls off at the lift slope past the stall
+        boundary (a continuous penalty that drives the scissor plot back to an unstalled tail)."""
+        st0 = tail_state(tail_af.name, cf, 0.0, alpha_rad, re_t, a_t, a2t)
+        if st0["health"] < 0:
+            side = -1 if st0["alpha_e_deg"] < 0 else 1
+            a_b, CL_b = tail_stall_boundary(tail_af.name, cf, re_t, a_t, a2t, side)
+            return CL_b + a_t * (a_b - alpha_rad), 0.0      # |lift| falls past the stall on either side
+        prev = (0.0, st0["CL"], st0["health"])           # (deflection, CL, health) of the last good step
         for de in np.arange(2.5, P.elevator_max_deg + 1e-9, 2.5):
-            cle, conf = FlapSection(tail_af.name, cf, -float(de)).cl_at(ad, re_t)
-            if conf >= P.foil_conf_min:
-                prev = (float(de), cle, conf)
+            st = tail_state(tail_af.name, cf, -float(de), alpha_rad, re_t, a_t, a2t)
+            if st["health"] >= 0:
+                prev = (float(de), st["CL"], st["health"])
                 continue
-            if prev is not None:
-                f = (prev[2] - P.foil_conf_min) / max(prev[2] - conf, 1e-9)
-                d_use = prev[0] + f * (float(de) - prev[0])
-                cl_use = prev[1] + f * (cle - prev[1])
-                return (a_t / a2t) * (cl0 + P.elevator_span_frac * (cl_use - cl0)), d_use
-            break
-        if prev is None:
-            return (a_t / a2t) * cl0, 0.0
-        return (a_t / a2t) * (cl0 + P.elevator_span_frac * (prev[1] - cl0)), prev[0]
+            w = prev[2] / max(prev[2] - st["health"], 1e-9)
+            return prev[1] + w * (st["CL"] - prev[1]), prev[0] + w * (float(de) - prev[0])
+        return prev[1], prev[0]
 
     def ratio(cl_avail, cl_req):
         """> 1: the stabilizer can produce the required (negative) lift"""
@@ -476,12 +582,17 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
             cl_ap, de_a = tail_cl(cf, alpha_t_ap, rho * V_ap * geom.htail.mac / mu)
             cl_to, de_t = tail_cl(cf, a_to)
             r_land, r_ap, r_to = ratio(cl_land, CLt_req_land), ratio(cl_ap, CLt_req_ap), ratio(cl_to, req_to)
+            if V_fe is not None:
+                cl_fe, de_f = tail_cl(cf, alpha_t_fe, rho * V_fe * geom.htail.mac / mu)
+                r_fe = ratio(cl_fe, CLt_req_fe)
+            else:
+                r_fe, de_f = 10.0, 0.0
             # report the trusted up-throw of the case that sizes the tail (lowest ratio); a case that needs
             # no elevator (ratio > 1 with 0 deg) must not show up as "0 deg of throw"
-            binding = min(((r_land, de_l), (r_ap, de_a), (r_to, de_t)), key=lambda t: t[0])
-            cand = dict(cf=cf, throw=binding[1], ratio=min(r_land, r_ap, r_to), ratio_land=r_land,
-                        ratio_approach=r_ap, ratio_takeoff=r_to, technique=tech,
-                        throw_land=de_l, throw_approach=de_a, throw_takeoff=de_t)
+            binding = min(((r_land, de_l), (r_ap, de_a), (r_to, de_t), (r_fe, de_f)), key=lambda t: t[0])
+            cand = dict(cf=cf, throw=binding[1], ratio=min(r_land, r_ap, r_to, r_fe), ratio_land=r_land,
+                        ratio_approach=r_ap, ratio_takeoff=r_to, ratio_flap_speed=r_fe, technique=tech,
+                        throw_land=de_l, throw_approach=de_a, throw_takeoff=de_t, throw_flap_speed=de_f)
             # smallest elevator that works; otherwise the most capable one
             if cand["ratio"] >= 1.0:
                 if best is None or best["ratio"] < 1.0 or \
@@ -501,6 +612,8 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
                 wing_incidence_deg=math.degrees(i_w), decalage_deg=math.degrees(i_w - i_t),
                 CLt_loiter=CLt_lo, CLt_req_landing=CLt_req_land, CLt_req_rotation=CLt_req_rot,
                 CLt_req_stance=CLt_req_st, CL_landing=CL_land, elevator=best, sh_needed=sh_need,
+                V_flap_ext=V_fe, alpha_t_approach_deg=math.degrees(alpha_t_ap),
+                alpha_t_flap_speed_deg=math.degrees(alpha_t_fe) if V_fe is not None else None,
                 dh_n_fuselage=dh_fus, cm_alpha_fuselage=cma_fus, h_mid=h_mid,
                 band_frac=h_aft - h_fwd, i_w=i_w, i_t=i_t, CL_loiter=CL_lo, a_t2=a2t,
                 takeoff_technique=tech, stance_deg=stance_deg if tech == "stance" else 0.0,
@@ -508,29 +621,32 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
                 choice=dict(elevator_cf=best["cf"], technique=tech))
 
 
+def flap_extended_speed(V_s_clean, V_s_flaps):
+    """Highest speed flown with the flaps (flaperon droop) down. P.flap_extended_speed_ratio = None:
+    14 CFR 23.345(b) design flap speed V_F = max(1.4 V_S, 1.8 V_SF); a number x V_SF when the flight
+    controller retracts the droop above that speed (23.345(c) automatic flap load limiter). Never below
+    the approach speed."""
+    r = P.flap_extended_speed_ratio
+    V = max(1.4 * V_s_clean, 1.8 * V_s_flaps) if r is None else r * V_s_flaps
+    return max(V, P.approach_speed_ratio * V_s_flaps)
+
+
 def elevator_trim(tail_af_name, cf, CLt_req, alpha_t_rad, re_t, a_t, a2t):
     """Elevator deflection that makes the stabilizer produce CLt_req at tail angle
-    alpha_t, and the section cd there (NeuralFoil on the deflected section).
+    alpha_t, and the section profile cd at the effective angle there (tail_state).
     Returns (deflection deg, +down; section cd averaged over span; trusted)."""
-    ad = math.degrees(alpha_t_rad)
-    f = P.elevator_span_frac
-    k3 = a_t / a2t
-    base = FlapSection(tail_af_name, cf, 0.0)
-    cl0 = base.cl_at(ad, re_t)[0]
-    cd0 = base.cd_at(ad, re_t)
-    if abs(k3 * cl0 - CLt_req) < 1e-6:
-        return 0.0, cd0, True
-    sgn = 1.0 if CLt_req > k3 * cl0 else -1.0
-    prev = (0.0, k3 * cl0, cd0)
+    st = tail_state(tail_af_name, cf, 0.0, alpha_t_rad, re_t, a_t, a2t)
+    if abs(st["CL"] - CLt_req) < 1e-6:
+        return 0.0, st["cd"], st["health"] >= 0
+    sgn = 1.0 if CLt_req > st["CL"] else -1.0
+    prev = (0.0, st["CL"], st["cd"], st["health"])
     for d in np.arange(2.5, P.elevator_max_deg + 1e-9, 2.5):
-        fs = FlapSection(tail_af_name, cf, sgn * float(d))
-        cle, conf = fs.cl_at(ad, re_t)
-        CL = k3 * (cl0 + f * (cle - cl0))
-        cd = (1 - f) * cd0 + f * fs.cd_at(ad, re_t)
-        if (CL - CLt_req) * sgn >= 0:
-            w = (CLt_req - prev[1]) / (CL - prev[1]) if abs(CL - prev[1]) > 1e-9 else 1.0
-            return sgn * (prev[0] + w * (d - prev[0])), prev[2] + w * (cd - prev[2]), conf >= P.foil_conf_min
-        prev = (float(d), CL, cd)
+        st = tail_state(tail_af_name, cf, sgn * float(d), alpha_t_rad, re_t, a_t, a2t)
+        if (st["CL"] - CLt_req) * sgn >= 0:
+            w = (CLt_req - prev[1]) / (st["CL"] - prev[1]) if abs(st["CL"] - prev[1]) > 1e-9 else 1.0
+            health = prev[3] + w * (st["health"] - prev[3])
+            return sgn * (prev[0] + w * (d - prev[0])), prev[2] + w * (st["cd"] - prev[2]), health >= 0
+        prev = (float(d), st["CL"], st["cd"], st["health"])
     return sgn * P.elevator_max_deg, prev[2], False
 
 
@@ -550,7 +666,7 @@ def elevator_trim_drag(geom, aero, tail, CL, V, config):
     re_t = rho * V * geom.htail.mac / mu
     de, cd_e, ok = elevator_trim(aero.tail_af.name, tail["elevator"]["cf"], CLt, alpha_t, re_t,
                                  tail["a_tail"], tail["a_t2"])
-    cd_ref = float(aero.tail_af.cd(0.0, re_t))
+    cd_ref = TailSection(aero.tail_af.name, tail["elevator"]["cf"], 0.0, re_t).cd(0.0)   # same source as cd_e
     e_t = oswald_inviscid(P.ar_htail, P.taper_htail, 0.0, geom.htail.b)
     dCD = (P.q_tail * eta_t * (cd_e - cd_ref) + eta_t * CLt ** 2 / (math.pi * e_t * P.ar_htail)) * S_h / S
     return dict(dCD=float(dCD), CL_tail=float(CLt), elevator_deg=float(de), trusted=bool(ok),

@@ -141,7 +141,7 @@ FREEZE_IT = 6     # iterations before discrete control-surface picks are frozen
 CONTROL_CONFIGS = ("none", "flaps", "flaperons")
 
 
-def evaluate(x, combo, max_iter=100, fast=False):
+def evaluate(x, combo, max_iter=200, fast=False):
     """x = (S, AR, tail arm / MAC[, washout deg[, taper]]).
     fast=True: screening mode - no control-surface / elevator sizing (ailerons
     only, Raymer tails, rudder-only engine-out, wing over the bay centre, level

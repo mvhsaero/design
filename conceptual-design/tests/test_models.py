@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requirements  # noqa: E402,F401
-from aerodynamics import cf_flat_plate, oswald_inviscid  # noqa: E402
+from aerodynamics import cf_flat_plate, lift_slope_3d, oswald_inviscid  # noqa: E402
 from atmosphere import G0, isa  # noqa: E402
 from catalog import airfoil, battery_families, motors, props, real_batteries  # noqa: E402
 from mission import ground_roll_landing, ground_roll_takeoff  # noqa: E402
@@ -340,9 +340,10 @@ def test_cg_scatter_scales_with_mass_uncertainty(converged_design):
 def test_control_drag_and_crow_vanish_at_zero_deflection():
     import controls as C
     re = 80000
-    cl0 = C.FlapSection("naca0009", 0.3, 0.0).cl_at(2.0, re)[0]
-    de, cd, ok = C.elevator_trim("naca0009", 0.3, 0.9 * cl0, math.radians(2.0), re, 0.9, 1.0)
-    assert abs(de) < 1e-9 and cd == pytest.approx(C.FlapSection("naca0009", 0.3, 0.0).cd_at(2.0, re))
+    a_t, a2t = 3.4, 5.0
+    st = C.tail_state("naca0009", 0.3, 0.0, math.radians(2.0), re, a_t, a2t)
+    de, cd, ok = C.elevator_trim("naca0009", 0.3, st["CL"], math.radians(2.0), re, a_t, a2t)
+    assert abs(de) < 1e-9 and cd == pytest.approx(st["cd"]) and ok
     pr = C.CrowSection("sd7062", 0.25, 0.0).props(re)
     assert abs(pr["d_alpha0"]) < 1e-12 and abs(pr["d_clmax"]) < 1e-12
     up = C.CrowSection("sd7062", 0.25, -15.0).props(re)
@@ -407,10 +408,41 @@ def test_nose_wheel_clears_the_fuselage(converged_design):
     assert g.track / 2 - g.main_wheel.w / 2 > g.fus_w / 2
 
 
-def test_stabilizer_never_below_tail_volume_and_tail_not_stalled_on_approach(converged_design):
-    d = converged_design.detail
-    g = d["geom"]
-    assert g.htail.S >= g.sh_volume * (1 - 1e-9)
-    trim = d["perf"]["approach"]["trim"]
-    assert trim is not None and trim["alpha_tail_deg"] > -7.0        # NACA 0009 stalls near -8 deg at Re ~50k
-    assert d["tail"]["elevator"]["throw_approach"] > 0.0              # some up-elevator is trusted on approach
+def test_tail_lifting_line_matches_3d_slope_and_stalls_later_than_the_section():
+    """tail_state: linear range reproduces the 3-D slope a_t (same as the old (a_t/a2t) x cl scaling); the
+    3-D stabilizer stalls at a larger geometric angle than its section (by the induced angle)."""
+    from controls import TailSection, tail_state, tail_stall_boundary
+    tail = airfoil(P.tail_airfoil)
+    re = 50e3
+    a2t = float(tail.cl_alpha(re))
+    a_t = lift_slope_3d(P.ar_htail, a2t)
+    s0 = TailSection(P.tail_airfoil, 0.3, 0.0, re)
+    lo = tail_state(P.tail_airfoil, 0.3, 0.0, math.radians(-7.0), re, a_t, a2t)
+    assert abs(lo["alpha_e_deg"]) < 7.0 and lo["health"] > 0
+    a_b, CL_b = tail_stall_boundary(P.tail_airfoil, 0.3, re, a_t, a2t, -1)
+    assert math.degrees(a_b) < s0.a_neg - 1.0            # geometric stall angle beyond the section's
+    assert CL_b < 0
+    # symmetric section, no elevator: CL(alpha) = -CL(-alpha)
+    up = tail_state(P.tail_airfoil, 0.3, 0.0, math.radians(7.0), re, a_t, a2t)
+    assert up["CL"] == pytest.approx(-lo["CL"], abs=0.02)
+
+
+@pytest.fixture(scope="module")
+def frozen_design():
+    """The committed design point (outputs/design_point.json), re-evaluated with the current models."""
+    import conceptual
+    r, _ = conceptual._load_design_point()
+    return r
+
+
+def test_frozen_design_feasible_and_tail_trims_without_stalling(frozen_design):
+    r = frozen_design
+    assert r.feasible, {k: v for k, v in r.cons.items() if v < -1e-4}
+    tl = r.detail["tail"]
+    el = tl["elevator"]
+    if r.combo.controls != "none":
+        # flaps-down trim at the forward CG up to the design flap speed, stabilizer attached
+        assert tl["V_flap_ext"] >= P.approach_speed_ratio * r.detail["perf"]["V_s_landing"]
+        assert el["ratio_flap_speed"] >= 1.0 and el["ratio_approach"] >= 1.0
+    trim = r.detail["perf"]["approach"]["trim"]
+    assert trim is not None and trim["trusted"]

@@ -164,6 +164,11 @@ d("roll_helix_min", 0.07, "-", "STANDARD",
   "Roll performance pb/2V >= 0.07 with full aileron (Gilruth, NACA Report 755, 1943) - "
   "a non-dimensional criterion, so it scales correctly to a small UAV")
 d("approach_speed_ratio", 1.3, "-", "RAYMER", "Raymer Ch.17: approach speed = 1.3 V_stall (landing config)")
+d("flap_extended_speed_ratio", None, "-", "STANDARD",
+  "Top of the flaps-down speed range (x V_SF, landing-config stall speed). The stabilizer must trim there at "
+  "the forward CG without stalling (tailplane stall). None = 14 CFR 23.345(b) design flap speed "
+  "V_F >= max(1.4 V_S, 1.8 V_SF). A number = DESIGN CHOICE: the flight controller retracts the flaperon "
+  "droop above that speed (23.345(c) automatic flap load limiter)")
 d("control_cf_grid", (0.20, 0.25, 0.30, 0.35), "-", "DESIGN CHOICE",
   "Aileron / flap chord fractions considered (hinge must stay ahead of the thin trailing edge)")
 d("elevator_cf_grid", (0.25, 0.30, 0.35, 0.40, 0.45, 0.50), "-", "DESIGN CHOICE",
@@ -189,10 +194,13 @@ d("htail_sizing", "scissor", "-", "DESIGN CHOICE",
   "'scissor': stabilizer area = smallest meeting static stability at the AFT CG and elevator "
   "control at the FORWARD CG of the computed CG band (Torenbeek/Raymer scissor plot). "
   "'tail_volume': Raymer Table 6.4 c_HT floor + elevator (old behaviour)")
-d("htail_volume_floor", True, "-", "DESIGN CHOICE",
-  "Scissor-plot stabilizer is never smaller than the Raymer tail-volume value (tail_cht). Without it the "
-  "frozen design (c223260) had a 0.0195 m^2 stabilizer at -8.1 deg on approach (forward CG, flaperons "
-  "drooped): NACA 0009 CLmax at Re ~52k, 0 deg of trusted up-elevator. The floor costs ~2 g")
+d("htail_volume_floor", False, "-", "DESIGN CHOICE",
+  "True = the scissor-plot stabilizer is never smaller than the Raymer tail-volume value (tail_cht). Off: "
+  "PR #1 found the c223260 stabilizer at -8.1 deg on approach, at the NACA 0009 section stall - but that was "
+  "the 2-D stall applied at the GEOMETRIC tail angle (and a sweep clamped at -8 deg). The lifting-line tail "
+  "model (controls.tail_state) puts the section ~3 deg below that, and tail stall is now its own requirement "
+  "(trim without stalling up to the design flap speed, flap_extended_speed_ratio). With both, the floor costs "
+  "~2 g of objective (+0.07 m/s stall speed) and buys no requirement. Kept as a switch for trade studies")
 d("cg_coverage_sigma", 2.0, "-", "DESIGN CHOICE", "CG band covers +/- 2 sigma of the as-built CG scatter (95%)")
 d("battery_slide_m", 0.010, "m", "DESIGN CHOICE",
   "Battery tray travel each way: re-balances the as-built aircraft on the bench")
