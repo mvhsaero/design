@@ -135,8 +135,28 @@ def render(j):
             txt("tube (off the shelf)", spar["tube_model"])
         mm("outside diameter", spar["od"])
         mm("wall thickness", spar["wall"])
-        mm("length (centred on the fuselage)", spar["length"])
-        mm("spar centre x (straight tube)", spar["x"])
+        if spar.get("tube_root"):
+            mm("tube length, EACH panel (2 tubes)", spar.get("tube_length_each"))
+            mm("tube x (both tubes, unswept)", spar["x"])
+            row("right tube root end x,y,z", " ".join(_mm(v) for v in spar["tube_root"]), "mm")
+            row("right tube outer end x,y,z", " ".join(_mm(v) for v in spar["tube_end"]), "mm",
+                "mirror y for the left tube")
+            deg("tube angle above horizontal (each side)", spar.get("tube_angle_deg"))
+            row("fit inside the section (min clearance/r)", f"{float(spar.get('fit_margin', 0)):.2f}", "",
+                ">= 0 fits along the whole tube")
+            jn = spar.get("joiner") or {}
+            if jn:
+                sub("root dihedral joiner")
+                txt("type", jn.get("desc"))
+                mm("outside diameter", jn.get("od"))
+                mm("inside diameter (0 = solid rod)", jn.get("id"))
+                mm("length (bent at the centreline)", jn.get("length"))
+                mm("engagement in/over each tube", jn.get("insertion_each"))
+                deg("included bend (2 x tube angle)", jn.get("bend_deg"))
+                row("ultimate root moment carried", f"{float(jn.get('M_ult', 0)):.2f}", "N m")
+        else:
+            mm("length (centred on the fuselage)", spar["length"])
+            mm("spar centre x (straight tube)", spar["x"])
         mm("spar centre z at the root", spar.get("z"))
         row("spar position x/c at root", f"{float(spar['xc_root']):.3f}", "", "= max-thickness point")
         row("spar position x/c at tip", f"{float(spar['xc_tip']):.3f}")
@@ -254,14 +274,30 @@ def render(j):
     # 9 ------------------------------------------------------------------
     head("9. LANDING GEAR, WHEELS AND BRAKES")
     sub("main gear (" + ("printed PETG, one piece - print flat" if gear.get("main_gear_material") == "petg_printed"
-                         else "aluminium strap") + ")")
+                         else "bent 6061-T6 aluminium strap") + ")")
     mm("axle x", gear["x_main"])
-    mm("wheel centre y (each side)", gear["y_main"])
+    mm("wheel centre y (each side, unloaded)", gear["y_main"])
     mm("track (wheel centre to wheel centre)", 2 * float(gear["y_main"]))
-    mm("gear height (fuselage bottom to ground)", gear.get("gear_height"))
-    mm("leg length (each)", gear.get("main_leg_length"))
+    mm("gear height static (fuselage bottom-ground)", gear.get("gear_height"))
+    if gear.get("gear_height_free") is not None:
+        mm("gear height unloaded (as built)", gear.get("gear_height_free"))
+        row("leg root (bend) x,y,z", " ".join(_mm(v) for v in gear["leg_root"]), "mm", "fuselage-bottom corner")
+        row("axle (leg end) x,y,z, unloaded", " ".join(_mm(v) for v in gear["axle_free"]), "mm", "mirror y")
+        deg("leg angle from vertical", gear.get("main_leg_angle_deg"))
+        mm("wheel centre outboard of the leg end", gear.get("axle_offset"))
+    mm("leg length (each, bend to axle)", gear.get("main_leg_length"))
     mm("strap thickness", gear.get("strap_thickness"))
     mm("strap width", gear.get("strap_width"))
+    if gear.get("static_sag") is not None:
+        mm("static sag (1 g, aft CG)", gear.get("static_sag"))
+        row("design sink rate", f"{float(gear['design_sink_rate']):.2f}", "m/s", "14 CFR 23.473(d) / idle approach")
+        mm("landing deflection (from unloaded)", gear.get("landing_deflection"))
+        mm("stroke beyond static / room", gear.get("landing_stroke"),
+           f"room {_mm(gear.get('stroke_room'))} mm to the lowest non-wheel part")
+        row("landing load factor (mains)", f"{float(gear['landing_load_factor']):.1f}", "g")
+        deg("tip-back, static attitude", gear.get("tipback_static_deg"))
+        mm("turf: grass height / wheel sinkage", gear.get("grass_height"), f"sinkage {_mm(gear.get('wheel_sinkage'))} mm")
+        txt("gear height set by", gear.get("gear_height_binding"))
     txt("main wheels", gear.get("main_wheel_model"))
     mm("main wheel diameter", gear["main_wheel_d"])
     mm("main wheel width", gear["main_wheel_w"])
@@ -275,9 +311,16 @@ def render(j):
     sub("nose gear (steerable" + (", " + gear["nose_gear_model"] if gear.get("nose_gear_model") else " music wire")
         + ")")
     mm("axle x", gear["x_nose"])
-    mm("strut length", gear.get("nose_strut_length"))
+    mm("strut length (axle to top of mount)", gear.get("nose_strut_length"))
+    if gear.get("nose_height") is not None:
+        mm("fuselage bottom to ground at the nose", gear.get("nose_height"))
+        mm("mount depth inside the fuselage", gear.get("nose_mount_depth"))
     if gear.get("nose_gear_type") == "printed_petg":
         mm("printed leg diameter (PETG, print lying flat)", gear.get("nose_leg_d"))
+        if gear.get("nose_leg_length") is not None:
+            mm("round leg length (fork bridge to mount top)", gear.get("nose_leg_length"))
+            mm("fork tine length (axle to bridge)", gear.get("nose_fork_tine"))
+            mm("fork bridge length (across the tyre)", gear.get("nose_fork_bridge"))
     else:
         mm("wire diameter", gear.get("nose_wire_d"))
     mm("extra strut length for nose-up stance", gear.get("nose_gear_extra_length"))

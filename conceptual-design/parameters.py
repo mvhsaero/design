@@ -107,8 +107,9 @@ d("throttle_cap_margin", 1.05, "-", "DESIGN CHOICE",
   "Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap "
   "(throttle_policy 'min_cap'; with 'full' it only scales the reported throttle each requirement needs)")
 d("throttle_policy", "full", "-", "DESIGN CHOICE",
-  "Team decision 2026-11-26 (option c): 'full' = no throttle cap in normal operation (both motors full "
-  "throttle for takeoff, climb, balked landing, V_max); on a motor failure the flight controller (ESC "
+  "Team decision 2026-11-26 (option c): 'full' = no performance cap in normal operation (both motors full "
+  "throttle for takeoff, climb, balked landing, V_max - held at the motor/battery current rating by the FC/ESC "
+  "current limit when full throttle would exceed it, sizing.current_limit_cap); on a motor failure the flight controller (ESC "
   "telemetry / rpm) limits the OPERATING motor to the engine-out throttle t_eo (smallest throttle meeting "
   "oei_climb_gradient_min; pilots also brief 'throttle back on a motor failure'), and the fin/rudder is sized "
   "to hold that thrust at V_mc. 'min_cap' = old behaviour: smallest cap meeting takeoff/climb x "
@@ -151,6 +152,12 @@ d("rollout_crow", True, "-", "DESIGN CHOICE",
   "put more weight on the braked wheels")
 d("crow_aileron_up_deg", 20.0, "deg", "DESIGN CHOICE",
   "Aileron up-deflection for crow (further limited by NeuralFoil confidence)")
+d("grass_height_m", 0.050, "m", "SITE",
+  "Height of the mown turf (grass top above the soil). Team requirement: on turf nothing but the wheels and gear "
+  "legs/fork may touch the grass (fuselage, nacelles, prop tips, tail clear the grass TOP in the static stance "
+  "and at the liftoff attitude; wheel sinkage + static gear sag included). 2 in = typical cool-season turf / "
+  "sports-field mowing height (Penn State Extension, NC State TurfFiles: athletic fields 1-2.5 in, lawns "
+  "2-3.5 in). MEASURE the field", measure=True)
 
 # ---------------------------------------------------------------- aerodynamics
 d("n_crit", 9.0, "-", "ESTIMATE",
@@ -187,6 +194,7 @@ d("q_gear", 1.2, "-", "ESTIMATE", "Gear mutual/airframe interference")
 d("dq_wheel", 0.25, "-", "RAYMER", "Raymer Table 12.5: regular wheel and tire, D/q per frontal area")
 d("dq_flat_leg", 1.40, "-", "RAYMER", "Raymer Table 12.5: flat spring gear leg")
 d("dq_round_strut", 0.30, "-", "RAYMER", "Raymer Table 12.5: round strut or wire")
+d("dq_fork", 1.0, "-", "RAYMER", "Raymer Table 12.5: fork, bogey or irregular fitting 1.0-1.4 (printed nose fork)")
 d("leak_protub_frac", 0.05, "-", "ESTIMATE",
   "Leakage + protuberances (FPV camera, pitot, antennas), Raymer Sec. 12.5 few % of parasite")
 d("re_tip_min", 70e3, "-", "DESIGN CHOICE",
@@ -345,10 +353,36 @@ d("balked_landing_gradient_min", 0.033, "-", "STANDARD",
 
 # ---------------------------------------------------------------- geometry / layout
 d("prop_fuselage_clearance_m", 0.025, "m", "DESIGN CHOICE", "Prop tip to fuselage side (1 in)")
-d("prop_ground_clearance_m", 0.05, "m", "DESIGN CHOICE", "Prop tip to ground on grass (2 in)")
+d("prop_ground_clearance_m", 0.05, "m", "DESIGN CHOICE",
+  "Prop tip to the ground (2 in); on turf measured from the grass TOP (grass_height_m above the soil), with the "
+  "wheel sinkage and the static gear sag included")
+d("wing_le_min_behind_nose_m", 0.005, "m", "DESIGN CHOICE",
+  "Smallest distance from the nose tip to the wing root leading edge (wing-station clamp)")
+d("tailcone_min_length_ratio", 1.5, "-", "DESIGN CHOICE",
+  "Shortest tail cone (bay end to fuselage end) / fuselage equivalent diameter, used if the tail arm is short")
+d("fus_profile_nose", ((0.0, 0.20, 0.20), (0.3, 0.70, 0.72), (0.7, 0.95, 0.96), (1.0, 1.0, 1.0)), "-",
+  "DESIGN CHOICE", "Nose fairing shape: (x / nose length, width / max width, height / max height) - the shape "
+  "preliminary-design/visualize.py lofts")
+d("fus_profile_tail", ((0.35, 0.62, 0.70), (1.0, 0.30, 0.40)), "-", "DESIGN CHOICE",
+  "Tail cone shape: (x from bay end / tail-cone length, width / max width, height / max height)")
+d("fus_section_exponent", 2.6, "-", "DESIGN CHOICE",
+  "Fuselage cross-section = superellipse |2y/w|^n + |2z/h|^n = 1 (rounded box, the CAD/visualize shape); the "
+  "fuselage wetted area integrates its perimeter along the profile")
+d("nacelle_profile", ((0.0, 0.45), (0.12, 0.9), (0.3, 1.0), (0.7, 1.0), (1.0, 0.35)), "-", "DESIGN CHOICE",
+  "Nacelle body of revolution: (x / nacelle length, radius / max radius) - the visualize.py shape; the wetted "
+  "area integrates it, minus the band buried in the wing")
+d("nacelle_fwd_frac", 0.55, "-", "DESIGN CHOICE", "Fraction of the nacelle length ahead of the local wing leading edge")
+d("motor_length_to_od", 1.2, "-", "ESTIMATE",
+  "Motor can length / diameter (data/motors.csv has no length; 22xx outrunners ~1.1-1.3). MEASURE", measure=True)
+d("prop_adapter_gap_m", 0.010, "m", "ESTIMATE", "Prop disc ahead of the motor-mount face (prop adapter / backplate)")
+d("esc_offset_behind_motor_m", 0.035, "m", "ESTIMATE",
+  "ESC centre behind the motor rear face (half an ESC length + wiring gap)")
+d("power_wire_slack_m", 0.05, "m", "ESTIMATE",
+  "Power-lead length per conductor beyond the computed route (nacelle -> wing root -> bay centre): connectors, slack")
 d("nose_wheel_clearance_m", 0.010, "m", "DESIGN CHOICE",
   "Gap between the top of the nose wheel and the fuselage bottom (the nose wheel sits directly under the "
-  "fuselage, so the fuselage must be at least nose-wheel diameter + this above the ground)")
+  "fuselage, so the fuselage must be at least nose-wheel diameter + this above the ground). It holds the printed "
+  "fork bridge: >= nose_fork_tire_gap_m + fork bridge thickness (checked)")
 d("internal_clearance_m", 0.005, "m", "DESIGN CHOICE", "Gap around the payload bay contents, per side")
 d("fuselage_packing_factor", 2.0, "-", "DESIGN CHOICE",
   "Bay volume / sum of component volumes (wiring, airflow, access)")
@@ -357,12 +391,18 @@ d("nose_length_ratio", 0.6, "-", "DESIGN CHOICE", "Nose fairing length / fuselag
 d("nacelle_extra_len_m", 0.07, "m", "DESIGN CHOICE", "Nacelle length beyond motor: ESC + fairing")
 d("nacelle_wall_gap_m", 0.004, "m", "DESIGN CHOICE", "Nacelle radial clearance around motor")
 d("max_motor_station_frac", 0.45, "-", "DESIGN CHOICE", "Motor station y_eng <= 0.45 b (90% semispan)")
-d("main_wheel", "Du-Bro 300SL", "-", "DESIGN CHOICE",
-  "Main wheels (data/wheels.csv): 3 in for soft grass - lowest rolling resistance and sinkage, "
-  "~10 g/wheel more than 2 in, inside the E/Z brake fit range (see wheel trade table)")
-d("nose_wheel", "Du-Bro 250SL", "-", "DESIGN CHOICE",
-  "Team decision 2026-11-24: 2.5 in nose wheel with 3 in mains - the nose wheel sits under the fuselage, so "
-  "its diameter sets the gear height (74 mm vs 86 mm with a 3 in nose wheel)")
+d("main_wheel", "Du-Bro 225SL", "-", "DESIGN CHOICE",
+  "Main wheels (data/wheels.csv). Wheel trade 2026-11-26 on the frozen design point with the turf rule (nothing "
+  "but wheels/legs touches 2 in grass; prop tips 2 in above the grass top): the PROP TIP sets the gear height "
+  "for every wheel, so a bigger wheel buys no clearance - it only adds wheel mass and, through the longer axle "
+  "offset and stiffer energy-sized strap, strap mass. 2.25 in is the best objective of the brake-compatible "
+  "wheels (score 1281 g vs 1325 g for the old 3 in / 2.5 in pair; grass rolling mu 0.088 vs 0.069, grass "
+  "takeoff roll unchanged 33.9 m; sinkage 0.8 mm). 2 in mains do not fit the E/Z brakes (57-89 mm). NOTE: "
+  "57.2 mm is at the brake's 57 mm lower limit and the 225SL width/axle are not datasheet values - check both")
+d("nose_wheel", "Du-Bro 200SL", "-", "DESIGN CHOICE",
+  "Nose wheel (data/wheels.csv), same trade and turf rule: the nose wheel sits under the fuselage but does not "
+  "set the gear height (prop tip clearance does), so the lightest wheel wins - 2 in (score 1281 g vs 1295 g "
+  "with a 2.25 in nose wheel); its fork bridge still fits under the fuselage (nose_wheel_clearance_m)")
 d("wheel_brake", "Du-Bro E/Z Brake", "-", "DESIGN CHOICE",
   "Main-wheel brakes (data/brakes.csv): cable brakes on one micro servo (~+28 g); JP Hobby "
   "electric brakes rejected (~200 g)")
@@ -370,7 +410,8 @@ d("wheel_brake", "Du-Bro E/Z Brake", "-", "DESIGN CHOICE",
 # ---------------------------------------------------------------- structure / weights
 d("wing_constructions", ("printed_lwpla",), "-", "DESIGN CHOICE",
   "Wing constructions the search may use. Team decision 2026-11-24: print most of the aircraft in LW-PLA, "
-  "including the wing (only the carbon spar, aluminum gear strap and music-wire nose strut are not printed). "
+  "including the wing (only the carbon spar + joiner, gear hardware and an aluminum gear strap, if chosen, are not "
+  "printed). "
   "Add 'foam_glass' to let the search compare a hot-wire foam core + glass skin wing again")
 d("wing_skin_t_m", 0.00045, "m", "DESIGN CHOICE", "Single-wall LW-PLA wing skin")
 d("tail_skin_t_m", 0.00045, "m", "DESIGN CHOICE", "Single-wall LW-PLA tail skin")
@@ -381,19 +422,80 @@ d("wing_internal_ratio", 0.40, "-", "ESTIMATE",
   measure=True)
 d("tail_internal_ratio", 0.30, "-", "ESTIMATE", "Printed tail internal web area ratio", measure=True)
 d("fus_frames_ratio", 0.25, "-", "ESTIMATE", "Fuselage frames/longerons mass / shell mass", measure=True)
-d("spar_span_frac", 0.9, "-", "DESIGN CHOICE", "Main spar tube length / span")
+d("spar_span_frac", 0.9, "-", "DESIGN CHOICE",
+  "Main spar extent / span: TWO half-span tubes (one per dihedral panel, 0.9 b/2 each, measured along the panel) "
+  "joined at the root by a dihedral joiner (spar_joiner_types). Each tube must stay inside its panel's section "
+  "along its whole length (constraint spar_tube_fits)")
+d("spar_joiner_types", ("music_wire_rod", "petg_sleeve", "aluminum_sleeve"), "-", "DESIGN CHOICE",
+  "Root dihedral joiner candidates; the lightest that carries the ULTIMATE root bending moment and fits is used. "
+  "'music_wire_rod' = bent spring-steel rod inside both tubes (d <= tube ID); 'petg_sleeve' = printed V sleeve "
+  "over both tube ends (OD <= root spar depth); 'aluminum_sleeve' = bent 6061-T6 tube over both tube ends")
+d("spar_joiner_insertion_m", 0.050, "m", "DESIGN CHOICE",
+  "Joiner engagement in/over EACH tube. Rule of thumb kept (justification: the moment passes as a bearing couple "
+  "~M/insertion; 50 mm = ~8 tube diameters keeps that bearing force ~1.5x the tube's own bending shear, the "
+  "usual RC joiner engagement; no bearing-strength data for the pultruded tube). TEST a joint to failure")
+d("spar_skin_clearance_m", 0.00045, "m", "DESIGN CHOICE",
+  "Spar tube to the outer wing surface, everywhere along the tube: one wing skin (wing_skin_t_m)")
 d("spar_min_wall_m", 0.0005, "m", "DESIGN CHOICE", "Thinnest practical carbon tube wall")
 d("spar_min_od_m", 0.006, "m", "DESIGN CHOICE", "Smallest spar tube OD (handling stiffness)")
 d("spar_depth_frac", 0.85, "-", "DESIGN CHOICE", "Spar OD <= 85% of root airfoil thickness")
 d("n_limit_maneuver", 3.8, "-", "STANDARD", "14 CFR 23.337 normal category limit load factor")
 d("gust_ude_ms", 15.24, "m/s", "STANDARD", "14 CFR 23.341: 50 ft/s derived gust at V_C")
 d("factor_of_safety", 1.5, "-", "STANDARD", "14 CFR 23.303 ultimate / limit")
-d("n_landing_limit", 3.0, "-", "ESTIMATE", "Landing limit load factor (14 CFR 23.473 >= 2.67)")
-d("main_gear_load_frac", 0.9, "-", "RAYMER", "Raymer Ch.11: nose gear carries 8-15% of weight")
+d("landing_sink_k_fps", 4.4, "ft/s", "STANDARD",
+  "14 CFR 23.473(d) (pre-amdt 64): limit descent velocity V = 4.4 (W/S)^0.25 ft/s, W/S in lb/ft^2, <= 10 ft/s. "
+  "Its 7 ft/s FLOOR is not used: it covers manned-GA pilot technique. Design sink rate = the formula value, but "
+  "never less than the unflared idle-power approach descent rate the model computes (V_app sin(glide angle))")
+d("landing_sink_unflared", False, "-", "DESIGN CHOICE",
+  "False = the 23.473(d) formula alone: the standard's design limit descent velocity, for a flared touchdown (the "
+  "autopilot flares). True = never below the unflared idle-power approach descent rate (a missed flare; no "
+  "standard asks for it). Trade 2026-12-02: barely changes the result (1.49 vs ~1.5-1.9 m/s)")
+d("landing_sink_max_fps", 10.0, "ft/s", "STANDARD", "14 CFR 23.473(d): descent velocity need not exceed 10 ft/s")
+d("landing_wing_lift_frac", 2.0 / 3.0, "-", "STANDARD",
+  "14 CFR 23.473(e): wing lift <= 2/3 of the weight may be assumed throughout the landing impact. Gear energy "
+  "balance 1/2 m v^2 + (W/3) delta = 1/2 k delta^2 (mains touch first -> they take 100% of the impact); the "
+  "peak load replaces the old n_landing_limit ESTIMATE")
+d("gear_strength_criterion", "ultimate_load", "-", "DESIGN CHOICE",
+  "'ultimate_load': strap stress at factor_of_safety x the peak landing load <= allowable (14 CFR 23.303 "
+  "applied to the energy-balance load). 'reserve_energy': stress at the peak load of a drop at "
+  "gear_reserve_sink_factor x the design sink rate <= allowable (14 CFR 23.723(b) reserve-energy drop) - for a "
+  "spring strap the load grows ~ with v, so this is ~1.2x instead of 1.5x")
+d("main_tyre_k_n_per_m", 10000.0, "N/m", "ESTIMATE",
+  "Vertical spring rate of one main foam tyre (10 N/mm = 1 kg squashes it 1 mm: the STIFF, conservative end for "
+  "foam RC wheels), in series with its strap leg in the landing energy balance. None = rigid tyre: the strap "
+  "alone absorbs the impact (trade 2026-12-02: 12.7 mm PETG strap, 76 g; 10 / 5 / 2.5 N/mm -> 3.2 / 2.8 / 2.4 mm "
+  "6061-T6, 42 / 36 / 31 g). MEASURE: press a wheel onto a kitchen scale "
+  "with a flat block, read force vs squash at 2-3 loads (N per m of squash)", measure=True)
+d("gear_reserve_sink_factor", 1.2, "-", "STANDARD",
+  "14 CFR 23.723(b) (pre-amdt 64): reserve energy absorption drop at >= 1.2 x the limit descent velocity")
 d("gear_plate_width_m", 0.020, "m", "DESIGN CHOICE", "Main-gear strap width")
-d("main_gear_material", "petg_printed", "-", "DESIGN CHOICE",
-  "Team decision 2026-11-24: every part 3D printed or off-the-shelf -> main gear strap printed in PETG "
-  "(data/materials.csv), thickness sized from the landing load. 'aluminum_6061_t6' = bent strap from stock")
+d("main_gear_material", "auto", "-", "DESIGN CHOICE",
+  "Team decision 2026-11-26: printed PETG strap or bent 6061-T6 strap, 'whichever is best' -> 'auto' sizes every "
+  "material in main_gear_materials (thinnest strap meeting the landing-energy stress, stroke and creep checks) "
+  "and uses the LIGHTEST. A material name forces it")
+d("main_gear_materials", ("petg_printed", "aluminum_6061_t6"), "-", "DESIGN CHOICE",
+  "Main-gear strap materials compared (data/materials.csv: density, Young's modulus, allowable, long-term allowable)")
+d("main_leg_angle_deg", 45.0, "deg", "DESIGN CHOICE", "Main-gear strap legs: angle from the vertical (front view)")
+d("main_axle_hub_gap_m", 0.004, "m", "DESIGN CHOICE",
+  "Leg face to wheel hub along the axle (inner collar/washer): the wheel centre sits half a wheel width + this "
+  "outboard of the leg end, and that offset is a bending arm of the leg")
+d("gear_strap_t_max_m", 0.030, "m", "DESIGN CHOICE", "Thickest main-gear strap the sizing considers")
+d("main_gear_hardware_mass_kg", 0.012, "kg", "ESTIMATE",
+  "Main gear hardware: 2 x 4 mm steel axle bolts + nuts (~4 g each), 4 wheel collars (~0.8 g each), 2 x M3 nylon "
+  "strap mounting bolts + nuts (~0.3 g each). WEIGH", measure=True)
+d("nose_load_vertical_factor", 2.25, "-", "STANDARD",
+  "14 CFR 23.499 (pre-amdt 64) nose-wheel supplementary conditions: vertical = 2.25 x the static nose load "
+  "(static reaction at the forward CG, from the gear geometry)")
+d("nose_load_drag_factor", 0.8, "-", "STANDARD", "14 CFR 23.499(a): aft (drag) load = 0.8 x vertical, at the axle")
+d("nose_load_side_factor", 0.7, "-", "STANDARD", "14 CFR 23.499(c): side load = 0.7 x vertical, at ground contact")
+d("nose_mount_depth_m", 0.030, "m", "DESIGN CHOICE",
+  "Nose leg length inside the fuselage (steering bearing block above the fuselage bottom)")
+d("nose_fork_tire_gap_m", 0.005, "m", "DESIGN CHOICE", "Printed fork: tyre to fork-bridge gap (grass, mud)")
+d("nose_fork_side_gap_m", 0.002, "m", "DESIGN CHOICE", "Printed fork: tyre side to tine gap")
+d("music_wire_min_d_m", 0.0025, "m", "DESIGN CHOICE", "Thinnest music-wire nose strut considered (3/32 in, handling)")
+d("music_wire_bend_allowance_m", 0.040, "m", "DESIGN CHOICE",
+  "Extra music-wire length for the coil + mounting bend and the axle leg")
+d("nose_gear_x_frac", 0.8, "-", "DESIGN CHOICE", "Nose-gear axle station / nose fairing length")
 d("spar_from_catalog", True, "-", "DESIGN CHOICE",
   "Spar = lightest off-the-shelf carbon tube in data/carbon_tubes.csv that carries the load and fits the root "
   "(False = any diameter/wall, the old idealized sizing)")

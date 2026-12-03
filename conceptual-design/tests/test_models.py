@@ -558,3 +558,107 @@ def test_motor_no_load_current_scales_with_speed():
     assert float(m.io_at(w_ref)) == pytest.approx(m.io)
     assert float(m.io_at(2 * w_ref)) == pytest.approx(m.io * (1 + P.motor_io_speed_frac))
     assert float(m.io_at(0.0)) == pytest.approx(m.io * (1 - P.motor_io_speed_frac))
+
+
+# ---------------------------------------------------------------- gear, spar, wetted area
+def test_spar_tubes_fit_inside_the_section_along_the_span(converged_design):
+    from weights import spar_tube_fit
+    d = converged_design.detail
+    g, sp = d["geom"], d["winfo"]["spar"]
+    assert sp["fit"]["margin"] >= 0 and converged_design.cons["spar_tube_fits"] >= 0
+    assert sp["n_pieces"] == 2 and sp["L_half"] == pytest.approx(
+        P.spar_span_frac * g.b / 2 / math.cos(math.radians(g.dihedral_deg)))
+    root, tip = d["secs"].root.name, d["secs"].tip.name
+    too_big = spar_tube_fit(g, root, tip, g.wing.t_c * g.wing.c_root)       # a tube as deep as the root
+    assert too_big["margin"] < 0
+    j = sp["joiner"]                                                         # carries M_ult, lightest that fits
+    assert j["util"] <= 1 and j["M_ult"] == pytest.approx(sp["M_root"])
+    assert j["mass"] == min(c["mass"] for c in j["candidates"] if c["util"] <= 1)
+
+
+def test_load_split_static_and_braking_moments(converged_design):
+    from geometry import load_split
+    g = converged_design.detail["geom"]
+    gi = g.gear_info
+    wb = gi["x_main"] - gi["x_nose"]
+    x_cg = gi["x_main"] - 0.3 * wb
+    f = load_split(g, x_cg)
+    assert f == pytest.approx((x_cg - gi["x_nose"]) / wb)                    # static moment balance
+    mu_m, mu_n = 0.3, 0.05
+    fb = load_split(g, x_cg, mu_m, mu_n)
+    h = g.gear_h + g.fus_h / 2
+    N_m, N_n = fb, 1 - fb                                                    # W = 1: the split sums to 1
+    F = mu_m * N_m + mu_n * N_n
+    assert N_n * wb == pytest.approx((gi["x_main"] - x_cg) + F * h)          # moments about the main contact
+    assert fb < f                                                            # braking unloads the mains
+
+
+def test_leg_sag_and_landing_energy_hand_calc():
+    from weights import design_sink_rate, landing_impact, leg_compliance
+    L, th, EI = 0.08, math.radians(45), 0.5
+    assert leg_compliance(L, 0.0, th, EI) == pytest.approx(math.sin(th) ** 2 * L ** 3 / (3 * EI))
+    e = 0.012                                                                # Castigliano by quadrature
+    s = np.linspace(0, L, 20001)
+    assert leg_compliance(L, e, th, EI) == pytest.approx(np.trapezoid((e + s * math.sin(th)) ** 2, s) / EI,
+                                                         rel=1e-6)
+    m, k, v = 1.0, 4000.0, 1.5
+    dmax, F = landing_impact(m, k, v)
+    W = m * G0
+    assert 0.5 * k * dmax ** 2 == pytest.approx(0.5 * m * v ** 2 + (1 - P.landing_wing_lift_frac) * W * dmax)
+    assert F == pytest.approx(k * dmax)
+    # 14 CFR 23.473(d): W/S = 1 lb/ft^2 -> 4.4 ft/s; floored by the idle approach descent rate
+    assert design_sink_rate(1 / 0.0208854, 1.0) == pytest.approx(4.4 * 0.3048)
+    assert design_sink_rate(1 / 0.0208854, 1.0, 2.0) == 2.0
+
+
+def test_main_gear_sizing_meets_its_checks(converged_design):
+    from weights import main_gear_at, size_main_gear
+    g = converged_design.detail["geom"]
+    m = 0.6                                       # light enough that every material passes on this geometry
+    for mat in P.main_gear_materials:
+        mg = size_main_gear(g, m, mat)
+        assert mg["margin"] >= -1e-6 and mg["sigma_ult"] <= mg["allowable"] * (1 + 1e-6)
+        assert mg["stroke"] <= mg["stroke_room"] and mg["sigma_static"] <= mg["long_term_allowable"]
+        assert main_gear_at(g, m, mat, 0.95 * mg["t"])["margin"] < 0          # thinnest that passes
+    mg = converged_design.detail["winfo"]["main_gear"]
+    assert converged_design.cons["main_gear_fits"] == pytest.approx(min(mg["margin"], 1.0))
+    # legs drawn unloaded: free height - sag = static gear height; leg + wheel radius reach the free height
+    assert mg["h_free"] - mg["sag"] == pytest.approx(g.gear_h)
+    assert mg["L"] * math.cos(math.radians(mg["angle_deg"])) + g.main_wheel.d / 2 == pytest.approx(
+        g.gear_h + mg["sag"], abs=1e-5)
+
+
+def test_superellipse_and_fuselage_wetted_area():
+    from geometry import fuselage_profile, fuselage_wetted_area, superellipse_perimeter_area
+    p, a = superellipse_perimeter_area([0.1], [0.06], n=2.0)
+    h = ((0.05 - 0.03) / (0.05 + 0.03)) ** 2                                  # Ramanujan ellipse perimeter
+    assert p[0] == pytest.approx(math.pi * 0.08 * (1 + 3 * h / (10 + math.sqrt(4 - 3 * h))), rel=1e-4)
+    assert a[0] == pytest.approx(math.pi * 0.05 * 0.03)
+    # the profile integral vs an independent fine sum over the same stations
+    Ln, bay, Lf, w, hh = 0.05, 0.15, 0.7, 0.07, 0.06
+    st = fuselage_profile(Ln, bay, Lf)
+    xs = np.linspace(0, Lf, 4001)
+    per, _ = superellipse_perimeter_area(np.interp(xs, [s[0] for s in st], [s[1] for s in st]) * w,
+                                         np.interp(xs, [s[0] for s in st], [s[2] for s in st]) * hh, n_t=721)
+    ds = np.sqrt(1 + np.gradient(per / (2 * math.pi), xs) ** 2)              # surface slope
+    assert fuselage_wetted_area(Ln, bay, Lf, w, hh) == pytest.approx(float(np.trapezoid(per * ds, xs)), rel=2e-3)
+
+
+def test_grass_clearance_tipback_and_sinkage(converged_design):
+    from catalog import wheels
+    from geometry import point_heights, wheel_sinkage
+    from mission import grass_mu
+    d = converged_design.detail
+    g = d["geom"]
+    gi = g.gear_info
+    floor = gi["sinkage_m"] + P.grass_height_m
+    for th in (gi["attitude_deg"], gi["liftoff_deg"]):                      # nothing but wheels in the grass
+        hs = point_heights(gi["points"], g.fus_h, g.gear_h, gi["x_main"], th)
+        assert min(h - floor - p[3] for h, p in zip(hs, gi["points"])) >= -1e-4
+    assert gi["h_nose"] >= g.nose_wheel.d + P.nose_wheel_clearance_m - 1e-9
+    assert d["winfo"]["gear_checks"]["tipback_deg"] >= P.tipback_deg - 0.05  # static (stance) attitude
+    assert g.track / 2 - gi["axle_offset"] - g.main_wheel.w / 2 > g.fus_w / 2 - 1e-9
+    wh = wheels()["Du-Bro 300SL"]                                            # Bekker: sinkage consistent with mu
+    z = wheel_sinkage(wh, 4.0)
+    n = P.bekker_n
+    assert 3 * math.sqrt(z / wh.d) / ((n + 1) * (3 - n)) == pytest.approx(grass_mu(wh, 4.0))
