@@ -141,21 +141,31 @@ def build_airplane(j, with_gear=True, with_props=True):
     if with_gear:
         G = L["gear"]
         zg = G["z_ground"]
+        # drawn in the static (sagged) state: wheel bottoms on the ground plane z_ground
         for side in (+1, -1):
             r, w = G["main_wheel_d"] / 2, G["main_wheel_w"]
-            hub = [G["x_main"], side * G["y_main"], zg + r]
+            e = G.get("axle_offset", w / 2)
+            sag = G.get("static_sag", 0.0)
+            if "axle_free" in G:
+                leg_end = [G["axle_free"][0], side * G["axle_free"][1], G["axle_free"][2] - sag]
+                root = [G["leg_root"][0], side * G["leg_root"][1], G["leg_root"][2]]
+            else:                                                    # older design_point.json
+                leg_end = [G["x_main"], side * (G["y_main"] - e), zg + r]
+                root = [G["x_main"], side * W * 0.3, -H / 2]
+            hub = [leg_end[0], leg_end[1] + side * e, zg + r]
             fuselages.append(asb.Fuselage(name="Main wheel", color=COLORS["gear"], xsecs=[
                 asb.FuselageXSec(xyz_c=[hub[0], hub[1] - w / 2, hub[2]], xyz_normal=[0, 1, 0], radius=r),
                 asb.FuselageXSec(xyz_c=[hub[0], hub[1] + w / 2, hub[2]], xyz_normal=[0, 1, 0], radius=r)]))
-            fuselages.append(_tube("Main gear leg", [G["x_main"], side * W * 0.3, -H / 2],
-                                   [hub[0], hub[1] - side * w / 2, hub[2]], 0.003, COLORS["gear"]))
+            fuselages.append(_tube("Main gear leg", root, leg_end, G.get("strap_thickness", 0.003) / 2,
+                                   COLORS["gear"]))
+            fuselages.append(_tube("Main axle", leg_end, hub, 0.002, COLORS["gear"]))
         rn, wn = G["nose_wheel_d"] / 2, G["nose_wheel_w"]
         hub = [G["x_nose"], 0.0, zg - G.get("nose_gear_extra_length", 0.0) + rn]
         fuselages.append(asb.Fuselage(name="Nose wheel", color=COLORS["gear"], xsecs=[
             asb.FuselageXSec(xyz_c=[hub[0], -wn / 2, hub[2]], xyz_normal=[0, 1, 0], radius=rn),
             asb.FuselageXSec(xyz_c=[hub[0], +wn / 2, hub[2]], xyz_normal=[0, 1, 0], radius=rn)]))
-        fuselages.append(_tube("Nose gear strut", [G["x_nose"], 0, -H / 2], [G["x_nose"], 0, hub[2] + rn * 0.6],
-                               0.002, COLORS["gear"]))
+        fuselages.append(_tube("Nose gear strut", [G["x_nose"], 0, -H / 2], [G["x_nose"], 0, hub[2]],
+                               G.get("nose_leg_d", 0.004) / 2, COLORS["gear"]))
 
     return asb.Airplane(name=f"MVHS twin ({j['takeoff_mass_kg']:.3f} kg)",
                         xyz_ref=[x_qc, 0, 0], wings=[wing, htail, vtail],

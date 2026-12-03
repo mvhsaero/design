@@ -482,11 +482,14 @@ def layout(best):
     semi = g.b / 2
     c_eng = float(g.chord_at(g.y_eng))
     nac = nacelle_stations(g)
-    z_axis = z_wing + 0.5 * g.wing.t_c * c_eng
+    z_axis = g.gear_info["z_axis"]                 # wing mid-thickness at the motor station + dihedral rise
     x_tail = g.x_tail
-    z_ground = -(g.fus_h / 2 + g.gear_h)
+    z_ground = -(g.fus_h / 2 + g.gear_h)           # static (sagged) ground plane under the mains
     x_main = tl["x_main_gear"]
-    x_nose = 0.8 * g.L_nose
+    x_nose = g.x_nose_gear
+    gi, mg, ng = g.gear_info, wi["main_gear"], wi["nose_gear"]
+    sp = wi["spar"]
+    gam = math.radians(g.dihedral_deg)
     stance = tl["stance_deg"]
     root_af = best.combo.airfoil
     tip_af = best.combo.tip_airfoil or best.combo.airfoil
@@ -554,10 +557,24 @@ def layout(best):
             "t_c_root": r(g.wing.t_c),
             "note": "unswept quarter-chord line; incidence puts the fuselage level at loiter; "
                     "washout linear root->tip, airfoil lofted linearly root->tip"}),
-        "spar": {"od": r(wi["spar"]["D"]), "wall": r(wi["spar"]["t"]), "length": r(P.spar_span_frac * g.b),
-                 "tube_model": wi["spar"].get("tube"), "n_tubes": wi["spar"].get("n_tubes", 0),
-                 "x": r(x_spar), "z": r(z_wing + wsh["camber_at_tmax"] * g.wing.c_root),
+        "spar": {"od": r(sp["D"]), "wall": r(sp["t"]), "length": r(2 * sp["L_half"]),
+                 "tube_length_each": r(sp["L_half"]), "n_pieces": sp.get("n_pieces", 2),
+                 "tube_model": sp.get("tube"), "n_tubes": sp.get("n_tubes", 0),
+                 "x": r(x_spar), "z": r(z_wing + sp["fit"]["z_root"]),
                  "xc_root": r(wsh["x_tmax"]), "xc_tip": r((x_spar - le(c_tip)) / c_tip),
+                 # right tube (mirror y for the left): straight, in the dihedral panel, root camber point to
+                 # the camber point at its outer end (panel frame z above the root chord plane -> rotated)
+                 "tube_root": [r(x_spar), 0.0, r(z_wing + sp["fit"]["z_root"])],
+                 "tube_end": [r(x_spar), r(sp["fit"]["y_end"] * math.cos(gam) - sp["fit"]["z_end"] * math.sin(gam)),
+                              r(z_wing + sp["fit"]["y_end"] * math.sin(gam) + sp["fit"]["z_end"] * math.cos(gam))],
+                 "tube_angle_deg": _f(g.dihedral_deg + sp["fit"]["tilt_deg"], 3),
+                 "fit_margin": _f(sp["fit"]["margin"], 3),
+                 "joiner": {"type": sp["joiner"]["kind"], "material": sp["joiner"]["material"],
+                            "od": r(sp["joiner"]["od"]), "id": r(sp["joiner"]["id"]),
+                            "length": r(sp["joiner"]["length"]), "insertion_each": r(sp["joiner"]["insertion"]),
+                            "bend_deg": _f(2 * (g.dihedral_deg + sp["fit"]["tilt_deg"]), 3),
+                            "mass": r(sp["joiner"]["mass"]), "M_ult": _f(sp["joiner"]["M_ult"], 3),
+                            "desc": sp["joiner"]["desc"]},
                  "material": "carbon tube"},
         "ailerons": ailerons, "flaps": flaps,
         "htail": surf_block(ht, x_tail, {"z": 0.0, "incidence_deg": _f(tl["tail_incidence_deg"], 2),
@@ -590,18 +607,37 @@ def layout(best):
                  "x_nose": r(x_nose), "nose_wheel_model": g.nose_wheel.name,
                  "nose_wheel_d": r(g.nose_wheel.d), "nose_wheel_w": r(g.nose_wheel.w),
                  "nose_axle_mm": g.nose_wheel.axle_mm,
-                 "ground_stance_deg": _f(stance, 2),
-                 "nose_gear_extra_length": r((x_main - x_nose) * math.tan(math.radians(stance))),
-                 "gear_height": r(g.gear_h), "main_leg_length": r(g.main_leg_L),
-                 "nose_strut_length": r(g.nose_strut_L), "strap_thickness": r(wi["gear_strap_t"]),
-                 "strap_width": P.gear_plate_width_m, "nose_wire_d": r(wi["nose_wire_d"]),
-                 "main_gear_material": wi.get("main_gear_material", "aluminum_6061_t6"),
+                 "ground_stance_deg": _f(gi["attitude_deg"], 2),
+                 "nose_gear_extra_length": r(gi["h_nose"] - g.gear_h),
+                 "gear_height": r(g.gear_h), "gear_height_free": r(gi["h_free"]), "nose_height": r(gi["h_nose"]),
+                 "main_leg_length": r(mg["L"]), "main_leg_angle_deg": mg["angle_deg"],
+                 "axle_offset": r(mg["axle_offset"]),
+                 # as built (unloaded): leg root at the fuselage-bottom corner, axle at the leg end
+                 "leg_root": [r(x_main), r(g.fus_w / 2), r(-g.fus_h / 2)],
+                 "axle_free": [r(x_main), r(g.fus_w / 2 + mg["L"] * math.sin(math.radians(mg["angle_deg"]))),
+                               r(-g.fus_h / 2 - mg["L"] * math.cos(math.radians(mg["angle_deg"])))],
+                 "static_sag": r(mg["sag"]), "landing_deflection": r(mg["delta_max"]),
+                 "landing_stroke": r(mg["stroke"]), "stroke_room": r(mg["stroke_room"]),
+                 "design_sink_rate": _f(mg["v_sink"], 3), "landing_load_factor": _f(mg["n_ground"], 2),
+                 "strap_mass": r(mg["mass"]), "strap_alternatives": _clean(mg["alternatives"]),
+                 "hardware_mass": P.main_gear_hardware_mass_kg,
+                 "tipback_static_deg": _f(wi["gear_checks"]["tipback_deg"], 2) if wi.get("gear_checks") else None,
+                 "grass_height": P.grass_height_m, "wheel_sinkage": r(gi["sinkage_m"]),
+                 "gear_height_binding": gi["binding"],
+                 "nose_strut_length": r(g.nose_strut_L), "strap_thickness": r(mg["t"]),
+                 "strap_width": mg["w"], "nose_wire_d": r(wi["nose_wire_d"]),
+                 "main_gear_material": mg["material"],
                  "nose_gear_model": wi.get("nose_gear_model"), "nose_gear_type": wi.get("nose_gear_type"),
                  "nose_leg_d": r(wi.get("nose_leg_d", wi["nose_wire_d"])),
+                 "nose_leg_length": r(ng["leg_L"]), "nose_fork_tine": r(ng.get("fork_tine", 0.0)),
+                 "nose_fork_bridge": r(ng.get("fork_bridge", 0.0)), "nose_leg_mass": r(ng["leg_mass"]),
+                 "nose_fork_mass": r(ng["fork_mass"]), "nose_mount_depth": P.nose_mount_depth_m,
+                 "nose_static_load_N": _f(ng["N_static"], 3),
                  "brake_model": g.brake.name if g.brake.active else None,
                  "brake_actuator": g.brake.actuator if g.brake.active else None,
-                 "note": f"takeoff technique: {tl['takeoff_technique']}; main gear at "
-                         f"{P.tipback_deg:.0f} deg tip-back behind the aft CG"},
+                 "note": f"takeoff technique: {tl['takeoff_technique']}; main gear {P.tipback_deg:.0f} deg tip-back "
+                         f"behind the aft CG in the static (sagged, stance) attitude; legs drawn UNLOADED - they "
+                         f"sag {mg['sag'] * 1000:.1f} mm to the gear height"},
         "bay_contents": {"battery": {"name": batt.name, "l": r(batt.dims_m[0]), "w": r(batt.dims_m[1]),
                                      "h": r(batt.dims_m[2]), "mass": r(batt.mass_kg)},
                          "components": comps,

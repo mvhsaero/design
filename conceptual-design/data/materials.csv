@@ -1,8 +1,8 @@
-name,density_kg_m3,areal_kg_m2,allowable_pa,tag,source
-lw_pla_foamed,540,,,ESTIMATE,ColorFabb LW-PLA: 1.24 g/cc unfoamed with up to ~65% reduction when foamed - 0.54 g/cc at moderate foaming. WEIGH a printed test panel
-eps_foam_core,20,,,ESTIMATE,typical EPS wing-core foam 1.0-1.5 lb/ft3 (16-24 kg/m3)
-glass_laminate_25gsm,,0.050,,ESTIMATE,25 g/m2 (0.75 oz) cloth + ~1:1 epoxy by weight - one layer per side
-cfrp_tube,1550,,500e6,ESTIMATE,roll-wrapped carbon tube density; 500 MPa ultimate bending allowable (conservative)
-aluminum_6061_t6,2700,,276e6,DATASHEET,6061-T6 yield strength 276 MPa (MMPDS / ASM handbook)
-music_wire,7850,,1400e6,ESTIMATE,ASTM A228 spring steel - bending yield ~1400 MPa
-petg_printed,1270,,39e6,DATASHEET,"Printed PETG: yield 39 MPa printed flat (Prusament PETG V0 TDS 2023, horizontal; 42 MPa vertical), modulus 1.7 GPa; density 1.27 g/cc typical PETG. Print the gear strap flat so the layers run along the legs"
+name,density_kg_m3,areal_kg_m2,allowable_pa,E_pa,long_term_allowable_pa,tag,source
+lw_pla_foamed,540,,,,,ESTIMATE,ColorFabb LW-PLA: 1.24 g/cc unfoamed with up to ~65% reduction when foamed - 0.54 g/cc at moderate foaming. WEIGH a printed test panel
+eps_foam_core,20,,,,,ESTIMATE,typical EPS wing-core foam 1.0-1.5 lb/ft3 (16-24 kg/m3)
+glass_laminate_25gsm,,0.050,,,,ESTIMATE,25 g/m2 (0.75 oz) cloth + ~1:1 epoxy by weight - one layer per side
+cfrp_tube,1550,,500e6,,,ESTIMATE,roll-wrapped carbon tube density; 500 MPa ultimate bending allowable (conservative)
+aluminum_6061_t6,2700,,276e6,68.9e9,276e6,DATASHEET,"6061-T6: yield 276 MPa, E = 68.9 GPa, 2.70 g/cc (MMPDS / ASM Aluminum Standards and Data). No room-temperature creep -> long-term allowable = yield"
+music_wire,7850,,1400e6,207e9,1400e6,ESTIMATE,"ASTM A228 spring steel - bending yield ~1400 MPa, E = 207 GPa (ASTM A228 / SAE J178 spring-design data)"
+petg_printed,1270,,39e6,1.7e9,12e6,DATASHEET,"Printed PETG: yield 39 MPa printed flat (Prusament PETG V0 TDS 2023, horizontal; 42 MPa vertical), E = 1.7 GPa (same TDS; generic PETG 1.7-2.1 GPa, lower value used: softer = more sag); density 1.27 g/cc. long_term_allowable = ESTIMATE 12 MPa (~30% of yield, usual thermoplastic sustained-load practice; FFF PETG creep modulus only 0.7-1.3 GPa, UTS creep studies - no creep-rupture data found). MEASURE: hang the static load on a printed strap for a week. Print the gear strap flat so the layers run along the legs"

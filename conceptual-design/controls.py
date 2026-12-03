@@ -528,7 +528,8 @@ def tail_and_elevator(geom, aero, perf, pt, m, choice=None, band_frac=None):
     x_lemac = x_qc - 0.25 * c
     x_cg_fwd, x_cg_aft = x_lemac + h_fwd * c, x_lemac + h_aft * c
     z_cg = geom.gear_h + geom.fus_h / 2
-    x_mg = x_cg_aft + z_cg * math.tan(math.radians(P.tipback_deg))
+    # tip-back measured in the static ground attitude (sagged gear, nose strut set for the stance)
+    x_mg = x_cg_aft + z_cg * math.tan(math.radians(P.tipback_deg + geom.ground_attitude_deg))
     c_eng = float(geom.chord_at(geom.y_eng))
     z_T = geom.gear_h + geom.fus_h + 0.5 * geom.wing.t_c * c_eng
     V_R = perf["takeoff"]["V_lo"]

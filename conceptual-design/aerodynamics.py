@@ -182,12 +182,13 @@ class Aero:
         # landing gear, Raymer Table 12.5 (frontal areas)
         a_wheels = 2 * g.main_wheel.d * g.main_wheel.w
         a_nosewheel = g.nose_wheel.d * g.nose_wheel.w
-        mat_t = 0.003    # nominal strap thickness for drag only (weights.py sizes it)
-        a_legs = 2 * g.main_leg_L * mat_t
-        a_nose_strut = g.nose_strut_L * 0.003
+        gi = g.gear_info or {}       # sized strap / nose leg of the previous iteration (geometry.build)
+        a_legs = gi.get("A_main_legs", 0.0)
+        a_nose_strut = gi.get("A_nose_strut", 0.0)
         self.CD_gear = P.q_gear * (P.dq_wheel * (a_wheels + a_nosewheel)
                                    + P.dq_flat_leg * a_legs
-                                   + P.dq_round_strut * a_nose_strut) / self.S
+                                   + P.dq_round_strut * a_nose_strut
+                                   + P.dq_fork * gi.get("A_fork", 0.0)) / self.S
 
         # ---- lifting line, clean configuration
         self.eta_strip = 2 * g.y / g.b

@@ -102,8 +102,12 @@ def grass_mu(wheel, load_n):
 
 def surface_mu(geom, W, surface):
     """Effective rolling and braking coefficients (weight-share averaged over the
-    main and nose wheels; brakes on the mains only)."""
-    f = P.main_gear_load_frac
+    main and nose wheels; brakes on the mains only). The main/nose split comes from the gear
+    geometry at the nominal CG (geometry.load_split), with the forward load transfer of the
+    friction / braking force acting below the CG."""
+    from geometry import cg_x, load_split
+    x_cg = cg_x(geom, "nominal")
+    f = load_split(geom, x_cg)
     if surface == "grass":
         m_main = grass_mu(geom.main_wheel, W * f / 2)
         m_nose = grass_mu(geom.nose_wheel, W * (1 - f))
@@ -111,10 +115,13 @@ def surface_mu(geom, W, surface):
     else:
         m_main = m_nose = P.mu_roll_pavement
         mb = P.mu_brake_pavement
-    roll = f * m_main + (1 - f) * m_nose
+    f_r = load_split(geom, x_cg, m_main, m_nose)
+    roll = f_r * m_main + (1 - f_r) * m_nose
     brk = geom.brake.active and geom.brake.fits(geom.main_wheel)
-    brake = f * max(mb, m_main) + (1 - f) * m_nose if brk else roll
-    return dict(roll=roll, brake=brake, main=m_main, nose=m_nose, braked=brk)
+    f_b = load_split(geom, x_cg, max(mb, m_main), m_nose) if brk else f_r
+    brake = f_b * max(mb, m_main) + (1 - f_b) * m_nose if brk else roll
+    return dict(roll=roll, brake=brake, main=m_main, nose=m_nose, braked=brk, f_main_static=f,
+                f_main_braked=f_b)
 
 
 def _crow(geom, aero, ctrl):

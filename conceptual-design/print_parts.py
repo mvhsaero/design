@@ -57,10 +57,9 @@ def build(j):
     add("propulsion", b["name"], 1, f"{b['cells_series']}S{b['parallel']}P {b['chemistry']}, "
         f"{b['energy_Wh']:.1f} Wh, {' x '.join(f'{v * 1000:.0f}' for v in b['dims_m'])} mm",
         b["mass_kg"], "DATASHEET")
-    y_eng = g["motor_station_m"]
-    wire_len = 2 * n * (y_eng + 0.10)
+    wire_len = mb["power_wiring"] / P["power_wire_kg_m"]          # route computed in weights.power_wire_run
     add("propulsion", "power wire 16 AWG silicone", 1, f"{wire_len:.2f} m total (2 conductors per motor, "
-        f"fuselage to nacelle + 0.10 m)", P["power_wire_kg_m"] * wire_len, "ESTIMATE (mass per metre)",
+        f"nacelle -> wing root -> bay + slack)", P["power_wire_kg_m"] * wire_len, "ESTIMATE (mass per metre)",
         total_kg=P["power_wire_kg_m"] * wire_len)
     rows[-1]["qty"] = 1
 
@@ -95,27 +94,35 @@ def build(j):
     gm = mat[gmat]
     strap_len = 2 * G["main_leg_length"] + g["fuselage_width_m"]
     t, w = G["strap_thickness"], G["strap_width"]
+    ang = G.get("main_leg_angle_deg", 45)
+    strap_m = G.get("strap_mass", gm["density_kg_m3"] * t * w * strap_len)
     if gmat == "petg_printed":
-        add("printed parts (PETG)", "main landing gear (one piece, legs at 45 deg)", 1,
+        add("printed parts (PETG)", f"main landing gear (one piece, legs at {ang:g} deg)", 1,
             f"{t * 1000:.2f} mm thick x {w * 1000:.0f} mm wide x {strap_len * 1000:.0f} mm developed length; "
-            f"print FLAT so the layers run along the legs", gm["density_kg_m3"] * t * w * strap_len,
-            "DATASHEET (PETG strength/density); thickness sized from the landing load")
+            f"print FLAT so the layers run along the legs", strap_m,
+            "DATASHEET (PETG strength/modulus/density); thickness sized from the landing energy")
     else:
         add("landing gear", "main gear strap, 6061-T6 aluminum", 1,
             f"{t * 1000:.2f} mm thick (minimum - use the next stock size up) x {w * 1000:.0f} mm x "
-            f"{strap_len * 1000:.0f} mm, bent to 45 deg legs", gm["density_kg_m3"] * t * w * strap_len,
-            "DATASHEET material; thickness sized from the landing load")
+            f"{strap_len * 1000:.0f} mm, bent to {ang:g} deg legs", strap_m,
+            "DATASHEET material; thickness sized from the landing energy")
+    if "hardware_mass" in G:
+        add("landing gear", "main gear hardware (2 axle bolts + nuts, 4 collars, 2 strap bolts)", 1,
+            f"{mw.axle_mm:g} mm axles" if mw.axle_mm == mw.axle_mm else "axle size: check the wheel",
+            G["hardware_mass"], "ESTIMATE (main_gear_hardware_mass_kg; WEIGH)")
     if G.get("nose_gear_type") == "printed_petg":
         pg = mat["petg_printed"]
         d = G["nose_leg_d"]
         fw, ft = P["printed_fork_section_m"]
-        r_w, w_w = nw.d / 2, nw.w
-        leg = pg["density_kg_m3"] * math.pi * d ** 2 / 4 * (G["nose_strut_length"] + 0.02)
-        fork = pg["density_kg_m3"] * fw * ft * (2 * (r_w + 0.010) + (w_w + 2 * (ft + 0.002)))
+        if "nose_leg_mass" in G:
+            leg_L, leg_fork = G["nose_leg_length"], G["nose_leg_mass"] + G["nose_fork_mass"]
+        else:                                                         # older design_point.json
+            leg_L = G["nose_strut_length"]
+            leg_fork = pg["density_kg_m3"] * math.pi * d ** 2 / 4 * leg_L
         add("printed parts (PETG)", "nose leg + wheel fork (one piece)", 1,
-            f"{d * 1000:.1f} mm round leg x {(G['nose_strut_length'] + 0.02) * 1000:.0f} mm, fork "
+            f"{d * 1000:.1f} mm round leg x {leg_L * 1000:.0f} mm, fork "
             f"{fw * 1000:.0f} x {ft * 1000:.0f} mm for the {nw.d * 1000:.0f} mm wheel; print lying flat",
-            leg + fork, "DATASHEET (PETG); leg sized from the nose load, min diameter is a design choice")
+            leg_fork, "DATASHEET (PETG); leg sized from the 14 CFR 23.499 nose loads, min diameter is a design choice")
         add("printed parts (PETG)", "nose gear mounting/bearing blocks + steering arm", 1, "",
             P["printed_nose_mount_mass_kg"], "ESTIMATE")
         add("landing gear", "nose gear hardware (axle bolt, 4 x M3 bolts + nuts)", 1, "",
@@ -128,7 +135,7 @@ def build(j):
     else:
         mwire = mat["music_wire"]
         d = G["nose_wire_d"]
-        wl = G["nose_strut_length"] + 0.04
+        wl = G["nose_strut_length"] + P.get("music_wire_bend_allowance_m", 0.04)
         add("landing gear", "nose strut, music wire (ASTM A228)", 1, f"{d * 1000:.1f} mm dia x {wl * 1000:.0f} mm",
             mwire["density_kg_m3"] * math.pi * d ** 2 / 4 * wl, "ESTIMATE material; diameter sized from the load")
         add("landing gear", "nose gear steering block + collar", 1, "", P["nose_steer_mass_kg"], "ESTIMATE")
@@ -140,9 +147,21 @@ def build(j):
         from catalog import carbon_tubes
         tb = {x.name: x for x in carbon_tubes()}[sp["tube_model"]]
         n_t = int(sp.get("n_tubes") or 1)
-        add("off-the-shelf structure", tb.name, n_t, f"cut to {sp['length'] * 1000:.0f} mm (main spar)"
-            + ("; join the pieces with a sleeve" if n_t > 1 else ""),
-            tb.kg_per_m * sp["length"] / n_t, f"{tb.tag}: {tb.source}")
+        if sp.get("tube_length_each"):
+            Le = sp["tube_length_each"]
+            add("off-the-shelf structure", tb.name, n_t, f"cut into 2 x {Le * 1000:.0f} mm (one spar tube per "
+                f"wing panel, joined at the root by the dihedral joiner)", tb.kg_per_m * 2 * Le / n_t,
+                f"{tb.tag}: {tb.source}")
+            jn = sp["joiner"]
+            add("off-the-shelf structure" if jn["material"] != "petg_printed" else "printed parts (PETG)",
+                f"spar root dihedral joiner ({jn['type'].replace('_', ' ')})", 1,
+                f"{jn['desc']}, {jn['length'] * 1000:.0f} mm long, bent {jn['bend_deg']:.1f} deg at the centre, "
+                f"{jn['insertion_each'] * 1000:.0f} mm into/over each tube", jn["mass"],
+                "DATASHEET material; sized for the ultimate root bending moment")
+        else:
+            add("off-the-shelf structure", tb.name, n_t, f"cut to {sp['length'] * 1000:.0f} mm (main spar)"
+                + ("; join the pieces with a sleeve" if n_t > 1 else ""),
+                tb.kg_per_m * sp["length"] / n_t, f"{tb.tag}: {tb.source}")
     else:
         sp_mass = cf["density_kg_m3"] * math.pi * (sp["od"] ** 2 - max(sp["od"] - 2 * sp["wall"], 0) ** 2) / 4 * sp["length"]
         add("structure", "carbon tube (main spar)", 1, f"{sp['od'] * 1000:.1f} mm OD x {sp['wall'] * 1000:.2f} mm "

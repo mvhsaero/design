@@ -43,7 +43,7 @@ from mission import mission_bmf, performance
 from parameters import P
 from propulsion import V_GRID, Powertrain
 from weights import (avionics_power_w, cg_budget, component_stations,
-                     design_cruise_speed, gust_load_factor, mass_breakdown)
+                     design_cruise_speed, gear_checks, gear_state, gust_load_factor, mass_breakdown)
 
 X_BOUNDS = [(0.04, 0.60), (4.0, 20.0), (1.8, 5.0), (0.0, 6.0), (0.35, 1.0)]   # S, AR, tail arm/MAC, washout deg, taper
 X_NAMES = ("S_m2", "AR", "tail_arm_over_mac", "washout_deg", "taper")
@@ -52,7 +52,8 @@ CONS_KEYS = ("takeoff_roll_grass", "takeoff_roll_pavement", "landing_roll_grass"
              "esc_available", "motor_station", "spar_fits", "tip_reynolds", "roll_helix",
              "elevator_authority", "crosswind_rudder", "crosswind_aileron", "engine_out_aileron",
              "cn_beta", "dutch_roll", "spiral", "roll_mode", "short_period", "phugoid", "stall_speed", "brake_fits", "nose_gear_fits",
-             "prop_data_range", "converged")
+             "prop_data_range", "converged",
+             "spar_tube_fits", "spar_joiner_fits", "main_gear_fits", "tipback", "grass_clearance")
 N_CONS = len(CONS_KEYS)   # constraints for a continuous battery (+1 endurance for a real pack)
 
 
@@ -161,12 +162,12 @@ def evaluate(x, combo, max_iter=200, fast=False):
     eo_info, lat, ctrl, tail, bal = {}, None, None, None, None
     ctrl_choice = tail_choice = rudder_cf = None
     flaps_prev, ground_cl = None, None
-    x_qc, band, trim, dihedral, dyn = None, None, None, 0.0, None
+    x_qc, band, trim, dihedral, dyn, gear_st = None, None, None, 0.0, None, None
     perf = bmf = None
     converged = False
     for it in range(max_iter):
         frozen = it >= FREEZE_IT
-        geom = build(S, AR, lt, secs, motor, prop, batt, sv_eo, washout, sh_trim, x_qc, taper, dihedral)
+        geom = build(S, AR, lt, secs, motor, prop, batt, sv_eo, washout, sh_trim, x_qc, taper, dihedral, gear_st)
         aero = Aero(geom, secs, taf, atm, flaps_prev, trim)
         if not fast:
             ctrl = wing_controls(geom, aero, m * G0, combo.controls, ctrl_choice if frozen else None)
@@ -207,7 +208,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
             ground_cl = tail["CL_ground"]             # nose-up stance (or None: level)
             # balance: CG scatter -> CG band; wing station that puts the CG mid-band
             items = component_stations(geom, masses, winfo, batt, tail["x_main_gear"],
-                                       0.8 * geom.L_nose, combo.airfoil, motor, esc, prop)
+                                       geom.x_nose_gear, combo.airfoil, motor, esc, prop)
             bal = cg_budget(geom, items, tail["h_mid"])
             band_new = bal["band_frac_mac"]
             # lateral-directional dynamics: smallest dihedral meeting the spiral requirement
@@ -221,6 +222,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
             tail_choice = tail["choice"] if tail else None
             rudder_cf = (lat or {}).get("rudder_cf") or eo_info.get("rudder_cf")
         cap_new = throttle_cap_update(cap, perf, pt, W)
+        gear_st = gear_state(geom, winfo, m, perf, tail, bal, aero)     # -> next geometry (sag, stations, stance)
         W_S = W / S
         V_C = design_cruise_speed(W_S, perf["V_max"])
         n_new = max(P.n_limit_maneuver,
@@ -303,6 +305,12 @@ def evaluate(x, combo, max_iter=200, fast=False):
         prop_data_range=0.0 if not st["rpm_limited"] else -1.0,
         converged=0.0 if converged else -1.0,
     )
+    gck = gear_checks(geom, winfo, tail)          # gear + spar checks (weights.py)
+    cons.update(spar_tube_fits=min(winfo["spar"]["fit"]["margin"], 1.0),
+                spar_joiner_fits=1 - winfo["spar"]["joiner"]["util"],
+                main_gear_fits=min(gck["main_gear_fits"], 1.0), tipback=min(gck["tipback"], 1.0),
+                grass_clearance=min(gck["grass_clearance"], 1.0))
+    winfo["gear_checks"] = gck
     assert tuple(cons) == CONS_KEYS
     if not rubber:
         cons["endurance"] = bmf["endurance_margin"] - 1
