@@ -11,8 +11,8 @@ each surface on its own.
                 lift on its wing (actuator disk). Zero-sideslip bank toward the
                 live engine, at most 5 deg (14 CFR 23.149); beyond that 5 deg
                 with sideslip (t_eo: engine_out_throttle, OEI gradient).
-                Sizes the fin (with the roll-entry sideslip excursion,
-                dynamics.fin_min_roll_entry; the Raymer tail-volume floor is
+                Sizes the fin (optionally with the roll-entry sideslip excursion,
+                P.roll_entry_sizing / dynamics.fin_min_roll_entry; the Raymer tail-volume floor is
                 only a switch, P.vtail_volume_floor) and checks the aileron left over.
   Crosswind   : steady sideslip into a 90-deg crosswind, the site wind (log
                 profile) never below 0.2 V_SO (14 CFR 23.233): at the decrab

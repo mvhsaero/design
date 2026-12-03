@@ -103,6 +103,12 @@ class Result:
         return sum(max(-v, 0.0) for v in self.cons.values()) if self.cons else 1e3
 
 
+def roll_entry_active():
+    """Roll-entry sideslip (MIL-F-8785C 3.3.2.4) sizes the fin: team choice P.roll_entry_sizing, or always when
+    engine-out sizing is off (otherwise nothing physical would bound the fin from below)."""
+    return bool(P.roll_entry_sizing or not P.engine_out_sizing)
+
+
 def atmosphere():
     return isa(P.field_elevation_m, P.isa_temp_offset_K)
 
@@ -217,8 +223,12 @@ def evaluate(x, combo, max_iter=200, fast=False):
                                                   lat["rudder_cf"], ctrl["aileron"] if ctrl else None)
             dyn["longitudinal"] = dynamics.longitudinal_modes(geom, aero, perf, tail, items, m, atm)
             # fin lower bound from the roll-entry sideslip excursion (MIL-F-8785C 3.3.2.4)
-            sv_re, _ = dynamics.fin_min_roll_entry(geom, aero, perf, atm, m, items, bal["x_cg"], lat["rudder_cf"],
-                                                   ctrl["aileron"] if ctrl else None, geom.dihedral_deg)
+            # (P.roll_entry_sizing; always when engine-out sizing is off so the fin stays bounded)
+            if roll_entry_active():
+                sv_re, _ = dynamics.fin_min_roll_entry(geom, aero, perf, atm, m, items, bal["x_cg"], lat["rudder_cf"],
+                                                       ctrl["aileron"] if ctrl else None, geom.dihedral_deg)
+            else:
+                sv_re = 0.0
             dyn["sv_roll_entry"] = sv_re
             sv_new = float(np.clip(max(sv_new, sv_re), 0.5 * geom.vtail.S, 2.0 * geom.vtail.S))
             x_qc_new = bal["x_qc_target"]
@@ -312,7 +322,8 @@ def evaluate(x, combo, max_iter=200, fast=False):
         prop_data_range=0.0 if not perf.get("rpm_limited", st["rpm_limited"]) else -1.0,   # all full-throttle speeds
         converged=0.0 if converged else -1.0,
         wind_penetration=min(lc.get("wind_penetration", 0.0), 1.0),
-        roll_entry_sideslip=min(min(c["margin_roll_entry"] for c in dyn["cases"].values()), 1.0) if dyn else 0.0,
+        roll_entry_sideslip=(min(min(c["margin_roll_entry"] for c in dyn["cases"].values()), 1.0)
+                             if dyn and roll_entry_active() else 0.0),
     )
     assert tuple(cons) == CONS_KEYS
     if not rubber:

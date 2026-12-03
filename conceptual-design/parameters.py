@@ -208,8 +208,8 @@ d("vtail_volume_floor", False, "-", "DESIGN CHOICE",
   "because Dutch roll and spiral were not modelled; dynamics.py now models them, and a reviewer probe (fin 0.8x / "
   "0.5x / 0.3x, dihedral re-sized 5.5 -> 2.4 -> 0.7 deg) RAISED the Dutch-roll margin and kept the spiral and "
   "Cn_beta > 0. The modelled requirements that bound the fin from below are the engine-out trim at V_mc "
-  "(lateral.fin_requirements) and the roll-entry sideslip excursion (MIL-F-8785C 3.3.2.4, "
-  "dynamics.fin_min_roll_entry), which also keeps Cn_beta > 0; the site crosswind gets EASIER with a smaller fin "
+  "(lateral.fin_requirements), the Cn_beta > 0 / Dutch-roll / spiral checks, and optionally the roll-entry "
+  "sideslip excursion (roll_entry_sizing; MIL-F-8785C 3.3.2.4, dynamics.fin_min_roll_entry); the site crosswind gets EASIER with a smaller fin "
   "(less weathercocking for the rudder to hold). Kept as a switch for trade studies")
 d("ar_htail", 4.0, "-", "RAYMER", "Raymer Table 4.3 horizontal tail aspect ratio 3-5")
 d("taper_htail", 0.6, "-", "RAYMER", "Raymer Table 4.3 tail taper 0.3-0.6")
@@ -323,6 +323,13 @@ d("spiral_t2_min_C_s", 12.0, "s", "STANDARD",
   "MIL-F-8785C Level 1, Cat C (approach/landing): spiral time to double amplitude >= 12 s")
 d("roll_tau_max_B_s", 1.4, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat B: roll-mode time constant <= 1.4 s")
 d("roll_tau_max_C_s", 1.0, "s", "STANDARD", "MIL-F-8785C Level 1, Class I, Cat C: roll-mode time constant <= 1.0 s")
+d("roll_entry_sizing", False, "-", "DESIGN CHOICE",
+  "Team decision 2026-12-02: the flight controller coordinates turns (rudder mixed into rolls in every mode, "
+  "manual RC included), so the no-rudder roll-entry sideslip check (MIL-F-8785C 3.3.2.4, below) does not size "
+  "the fin; the fin is sized by the engine-out trim at V_mc. Dutch roll, spiral, roll mode and Cn_beta are still "
+  "required. True = the airframe must also roll cleanly with no rudder (fin ~0.019 vs ~0.014 m^2). Always on when "
+  "engine_out_sizing is off, so a physical requirement bounds the fin. The 10 deg limit below is from memory of "
+  "the standard - VERIFY against MIL-F-8785C Fig. 6 before relying on it")
 d("roll_entry_beta_max_deg", 10.0, "deg", "STANDARD",
   "MIL-F-8785C 3.3.2.4 sideslip excursions, Level 1, Cat B and C: in a rudder-pedals-free roll entry with a "
   "step aileron input, (adverse) sideslip increment / k <= 10 deg, k = commanded / required roll performance "

@@ -78,6 +78,11 @@ def test_inertia_fin_height_enters_ixx_not_izz(design):
 
 
 # ---------------------------------------------------------------- 4. fin floor switch + roll-entry bound
+def sizing_roll_entry_active():
+    import sizing
+    return sizing.roll_entry_active()
+
+
 def test_fin_sized_by_modelled_requirements_not_tail_volume(design):
     import dynamics
     d = design.detail
@@ -89,6 +94,9 @@ def test_fin_sized_by_modelled_requirements_not_tail_volume(design):
     bal = d["balance"]
     args = (g, d["aero"], d["perf"], d["atm"], design.m, bal["items"], bal["x_cg"], d["lateral"]["rudder_cf"],
             d["controls"]["aileron"], g.dihedral_deg)
+    if not sizing_roll_entry_active():
+        assert dy["sv_roll_entry"] == 0.0 and g.vtail.S == pytest.approx(d["lateral"]["sv_needed"], rel=2e-3)
+        return
     S_min, _ = dynamics.fin_min_roll_entry(*args)
     # a smaller fin -> larger roll-entry sideslip (less weathercock stiffness against adverse yaw)
     base = dynamics._base(g, d["aero"], d["perf"], d["atm"], design.m, bal["items"], bal["x_cg"],

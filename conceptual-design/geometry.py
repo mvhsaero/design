@@ -6,8 +6,9 @@ twin wing-mounted tractor props, conventional tail, fixed tricycle gear.
 
 The fuselage is sized by what it must carry (battery + avionics + battery trim
 slide), the motor station by prop clearance, the gear height by prop ground
-clearance / wheel size. The fin is the larger of the coupled engine-out need
-(lateral.py) and the roll-entry sideslip need (dynamics.fin_min_roll_entry); the
+clearance / wheel size. The fin is the coupled engine-out need (lateral.py), and
+optionally at least the roll-entry sideslip need (P.roll_entry_sizing,
+dynamics.fin_min_roll_entry); the
 Raymer tail-volume value is only the starting fin (or a floor with
 P.vtail_volume_floor); the stabilizer comes from the
 scissor plot (controls.tail_and_elevator; optionally floored at the Raymer value with
