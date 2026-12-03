@@ -523,10 +523,14 @@ def test_constraint_diagram_landing_line_and_cap_line_match_sizing(frozen_design
     r = frozen_design
     cd = constraints.compute(r, n=12)
     assert cd["landing_roll_design"] == pytest.approx(r.detail["perf"]["s_landing"], rel=1e-6)
-    # the design point sits on the line that sizes the throttle cap
     ws0, pw0 = cd["design"]
     lines = [np.interp(ws0, cd["ws"], cd[k]) for k in ("takeoff", "takeoff_pav", "climb_rate", "climb_grad", "balked")]
-    assert max(lines) == pytest.approx(pw0, rel=0.02)
+    if P.throttle_policy == "min_cap":
+        # the design point sits on the line that sizes the all-mode throttle cap
+        assert max(lines) == pytest.approx(pw0, rel=0.02)
+    else:
+        # full throttle in normal ops (team decision 2026-11-26): installed power clears every line
+        assert max(lines) <= pw0 * 1.0001
 
 
 def test_stall_speed_solves_its_equation(frozen_design):
