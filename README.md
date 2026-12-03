@@ -56,5 +56,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python conceptual-design/conceptual.py        # full search: long (tens of minutes on a laptop), uses all CPU cores
 .venv/bin/python conceptual-design/conceptual.py --evaluate   # re-check the saved design point in seconds
+# options: --workers N (0 = in-process), --job-timeout S, --out DIR, --max-combos N (quick restricted test, not a design)
+# exit status is 1 when the design point is INFEASIBLE (see the VERDICT line in outputs/report.txt)
 .venv/bin/python -m pytest conceptual-design/tests -q   # model verification checks
 ```

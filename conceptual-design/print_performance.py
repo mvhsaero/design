@@ -156,7 +156,7 @@ def render(j):
         kv("go-around (balked landing) climb gradient", ap["balked_gradient"] * 100, "%",
            f"minimum {P.get('balked_landing_gradient_min', 0.033) * 100:.1f}% (14 CFR 23.77)")
     if xw:
-        kv("crosswind demonstrated (0.2 V_SO)", xw["V_crosswind"], "m/s",
+        kv("crosswind held (site wind at decrab height)", xw["V_crosswind"], "m/s",
            f"rudder {abs(xw['rudder_deg']):.0f} of {xw['rudder_usable_deg']:.0f} deg trusted, "
            f"aileron {abs(xw['aileron_frac']):.0%}, bank {xw['phi_deg']:+.1f} deg")
         if xw.get("ratio", 0) > 0:

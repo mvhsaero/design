@@ -398,7 +398,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
         converged=0.0 if converged else -1.0,
         wind_penetration=min(lc.get("wind_penetration", 0.0), 1.0),
         roll_entry_sideslip=(min(min(c["margin_roll_entry"] for c in dyn["cases"].values()), 1.0)
-                             if dyn and roll_entry_active() else 0.0),
+                             if dyn and roll_entry_active() else (0.0 if not dyn else 1.0)),   # 1 = not required
     )
     gck = gear_checks(geom, winfo, tail)          # gear + spar checks (weights.py)
     cons.update(spar_tube_fits=min(winfo["spar"]["fit"]["margin"], 1.0),

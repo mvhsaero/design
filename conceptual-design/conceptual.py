@@ -228,11 +228,17 @@ def print_lateral(best):
           f"dihedral {dv.get('cl_beta_dihedral', 0):+.3f}), "
           f"CY_beta {dv['cy_beta']:+.3f}, full aileron Cl {dv['cl_aileron_full']:.4f} / adverse Cn {dv['cn_aileron_full']:+.4f}")
     print(f"  {'case':28s} {'V':>5s} {'bank':>6s} {'slip':>6s} {'aileron':>8s} {'rudder':>7s} {'usable':>7s} {'fin a':>6s}")
-    for name, c in (("engine-out (right motor dead)", eo), ("crosswind 0.2 V_SO from right", xw)):
+    xw_name = f"crosswind {xw['V_crosswind']:.1f} m/s from right" if xw else "crosswind"
+    for name, c in (("engine-out (right motor dead)", eo), (xw_name, xw)):
         if c:
             print(f"  {name:28s} {c['V']:5.1f} {c['phi_deg']:+6.1f} {c['beta_deg']:+6.1f} {c['aileron_frac']:+8.0%} "
                   f"{c['rudder_deg']:+7.1f} {c['rudder_usable_deg']:7.1f} {c['fin_alpha_deg']:+6.1f}")
     if eo:
+        oei = lat.get("oei") or {}
+        if oei:
+            print(f"  engine-out throttle: the FC limits the live motor to {oei['throttle']:.2f} ESC duty -> one-engine "
+                  f"climb gradient {oei['gradient'] * 100:+.1f}% at {oei['V']:.1f} m/s (required "
+                  f">= {oei['gradient_min'] * 100:.1f}%; full throttle would give {oei['gradient_full_throttle'] * 100:+.1f}%)")
         print(f"  engine-out: {eo['T_one']:.2f} N live motor + {eo['D_dead_prop']:.2f} N stopped-prop drag at "
               f"{eo['V']:.1f} m/s -> yaw {eo['yaw_moment']:.3f} N.m; slipstream roll {eo['roll_moment']:.3f} N.m "
               f"(+{eo['slipstream_dV']:.1f} m/s over the wing). Fin needed {lat['sv_needed']:.4f} m^2 "
@@ -345,6 +351,13 @@ CONS_LABELS = {
     "nose_gear_fits": "Nose gear fits the fuselage",
     "prop_data_range": "Prop inside the APC data RPM range",
     "converged": "Sizing loop converged",
+    "wind_penetration": "Loiter speed over the wind at altitude",
+    "roll_entry_sideslip": "Roll-entry sideslip, no rudder (if required)",
+    "spar_tube_fits": "Spar tubes inside the wing section",
+    "spar_joiner_fits": "Spar dihedral joiner strength",
+    "main_gear_fits": "Main gear strap (landing energy, stroke, creep)",
+    "tipback": "Tip-back angle after static gear sag",
+    "grass_clearance": "Only the wheels touch the grass (turf)",
 }
 BINARY_CONS = ("esc_available", "brake_fits", "nose_gear_fits", "prop_data_range", "converged")
 
@@ -427,7 +440,7 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
         ("Tip Reynolds number at loiter", f"{(best.cons['tip_reynolds'] + 1) * P.re_tip_min / 1e3:.0f}k", f">= {P.re_tip_min / 1e3:.0f}k", best.cons["tip_reynolds"]),
         ("Roll helix pb/2V (approach)", f"{d['controls']['aileron']['pb2v']:.3f}", f">= {P.roll_helix_min}", best.cons["roll_helix"]),
         ("Elevator authority (forward CG)", f"{d['tail']['elevator']['ratio']:.2f}x", ">= 1", best.cons["elevator_authority"]),
-        ("Crosswind rudder (0.2 V_SO)", f"{d['lateral']['crosswind']['ratio']:.2f}", "<= 1 of usable", best.cons["crosswind_rudder"]),
+        ("Crosswind rudder (site wind)", f"{d['lateral']['crosswind']['ratio']:.2f}", "<= 1 of usable", best.cons["crosswind_rudder"]),
         ("Crosswind aileron", f"{abs(d['lateral']['crosswind']['aileron_frac']):.0%}", f"<= {P.trim_aileron_max_frac:.0%}", best.cons["crosswind_aileron"]),
         ("Engine-out aileron", f"{abs(d['lateral']['engine_out']['aileron_frac']):.0%}", f"<= {P.trim_aileron_max_frac:.0%}", best.cons["engine_out_aileron"]),
         ("Directional stability Cn_beta", f"{d['lateral']['derivatives']['cn_beta']:.3f}/rad", "> 0", best.cons["cn_beta"]),
@@ -462,7 +475,9 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
     sh_drv = ("scissor plot (elevator at forward CG)" if P.htail_sizing == "scissor" else "tail volume / elevator")
     print(f"  H-tail S={g.htail.S:.4f} m^2  span={g.htail.b * 1000:.0f} mm  tail arm={g.l_t * 1000:.0f} mm  "
           f"(sized by {sh_drv}; Raymer tail-volume value {g.sh_volume:.4f})")
-    sv_drv = "coupled engine-out trim" if g.sv_engine_out > g.sv_volume else "Raymer tail volume (floor)"
+    sv_re = (d.get("dynamics") or {}).get("sv_roll_entry", 0.0)
+    sv_drv = ("Raymer tail volume (floor)" if P.vtail_volume_floor and g.sv_volume >= g.vtail.S - 1e-9
+              else "roll-entry sideslip" if sv_re > g.sv_engine_out else "coupled engine-out trim")
     print(f"  Fin    S={g.vtail.S:.4f} m^2  height={g.vtail.b * 1000:.0f} mm  (sized by {sv_drv}; "
           f"volume-coeff value {g.sv_volume:.4f}, engine-out needs {g.sv_engine_out:.4f})")
     print(f"  Fuselage L={g.fus_L * 1000:.0f} mm  {g.fus_w * 1000:.0f} x {g.fus_h * 1000:.0f} mm section  bay {g.bay_L * 1000:.0f} mm")
@@ -514,8 +529,15 @@ def report(best, alts, cdiag, sens, runtime, twist=None, wheels_=None, stall=Non
     print(f"  Battery: {batt.name}  {batt.energy_wh:.1f} Wh  {batt.mass_kg * 1000:.0f} g  "
           f"U={batt.u_wh_kg:.0f} Wh/kg  K={batt.k}")
     cap = d["throttle_cap"]
-    print(f"  THROTTLE CAP {cap:.3f} (max ESC duty) - set as the max output on BOTH motor channels "
-          f"in the flight controller so it applies in every mode, incl. manual")
+    if P.throttle_policy == "min_cap":
+        print(f"  THROTTLE CAP {cap:.3f} (max ESC duty) - set as the max output on BOTH motor channels "
+              f"in the flight controller so it applies in every mode, incl. manual")
+    else:
+        oei = (d.get("lateral") or {}).get("oei") or {}
+        lim = (f"held at {cap:.3f} ESC duty by the motor/battery current limit (set the ESC / FC current limit to "
+               f"the rating - a hardware limit, not a performance cap)" if cap < 1.0 else "within every current rating")
+        print(f"  THROTTLE: full throttle in normal flight, {lim}. On a motor failure the FC limits the live motor "
+              f"to {oei.get('throttle', cap):.2f} ESC duty (engine-out throttle; the fin is sized for it)")
     print(f"  Static (capped): thrust {st['T']:.1f} N (T/W {st['T'] / W:.2f})  {st['I_motor']:.1f} A/motor  {st['rpm']:.0f} rpm")
     print(f"  Avionics load {d['p_av']:.1f} W")
     print("\n IN-FLIGHT THRUST (at the throttle cap; APC data at each airspeed)")
