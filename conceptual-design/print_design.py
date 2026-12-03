@@ -45,6 +45,11 @@ def render(j):
     def kv(k, v, unit="", note=""):
         w(f"  {k:44s} {_fmt(v):>16s} {unit:8s} {note}")
 
+    def provenance(key):
+        """A trade study carried over from an earlier run (--evaluate) is labelled with its own date."""
+        ts = (j.get("study_generated") or {}).get(key)
+        return f"  [from the run of {ts}, not re-run]" if ts and ts != j.get("generated") else ""
+
     def block(title, d, skip=()):
         w(f" -- {title}")
         for k, v in d.items():
@@ -57,6 +62,9 @@ def render(j):
 
     # 1 ---------------------------------------------------------------- summary
     head("1. SUMMARY")
+    miss = {k: v for k, v in j.get("constraint_margins", {}).items() if v is not None and v < -1e-4}
+    w("  VERDICT: " + ("FEASIBLE - meets every constraint" if not miss else
+                       "INFEASIBLE - misses " + ", ".join(f"{k} ({v * 100:+.1f}%)" for k, v in miss.items())))
     kv("takeoff mass", j["takeoff_mass_kg"], "kg")
     if j.get("objective"):
         o = j["objective"]
@@ -88,6 +96,14 @@ def render(j):
     w(" -- discrete choices (searched over the catalogs)")
     for k, v in j["selection"].items():
         kv(k, v)
+    if j.get("discrete_picks"):
+        w(" -- discrete control-surface picks (held fixed during the continuous optimization)")
+        for part, d in j["discrete_picks"].items():
+            if isinstance(d, dict):
+                for k, v in d.items():
+                    kv(f"{part}.{k}", v)
+            else:
+                kv(part, d)
 
     # 3 ---------------------------------------------------------------- parts
     if "parts" in j:
@@ -161,7 +177,7 @@ def render(j):
             if ld.get(k):
                 block(k, ld[k])
     if j.get("stall_study"):
-        head("4g. STALL-SPEED TRADE STUDY (lightest design at each stall-speed cap)")
+        head("4g. STALL-SPEED TRADE STUDY (lightest design at each stall-speed cap)" + provenance("stall_study"))
         w(f"  {'cap':>5s} {'V_s':>6s} {'mass':>7s} {'score':>7s} {'S':>7s} {'AR':>5s} {'span':>6s} status")
         for r in j["stall_study"]:
             if not r.get("ok"):
@@ -178,7 +194,7 @@ def render(j):
                   f"TO {r['takeoff_grass_m']:.1f} m  LDG {r['landing_grass_m']:.1f} m  brake fits {r['brake_fits']}"
                   + ("  <- chosen" if r["chosen"] else ""))
     if j.get("taper_study"):
-        head("4i. TAPER TRADE STUDY (fixed taper, each re-optimized)")
+        head("4i. TAPER TRADE STUDY (fixed taper, each re-optimized)" + provenance("taper_study"))
         for r in j["taper_study"]:
             if r.get("ok"):
                 st = "ok" if r["feasible"] else "misses " + "+".join(r["misses"])
@@ -186,7 +202,7 @@ def render(j):
                   f"root/tip {r['c_root'] * 1000:.0f}/{r['c_tip'] * 1000:.0f} mm  tip Re {r['tip_re'] / 1e3:.0f}k  "
                   f"V_s {r['V_s_landing']:.2f}  stall@ {r['stall_eta']:.0%}  {st}")
     if j.get("twist_study"):
-        head("4c. TWIST TRADE STUDY (each row re-optimized)")
+        head("4c. TWIST TRADE STUDY (each row re-optimized)" + provenance("twist_study"))
         w(f"  {'tip airfoil':11s} {'washout':>7s} {'mass':>7s} {'span':>6s} {'loiter':>7s} {'landing':>8s} "
           f"{'CLmax':>6s} {'stall@':>7s} {'e':>6s}  status")
         for r in j["twist_study"]:

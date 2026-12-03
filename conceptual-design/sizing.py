@@ -7,42 +7,71 @@ evaluate(x, combo)  - one design: converges takeoff mass with a fixed-point
                       together with the fin (coupled lateral trim), the
                       stabilizer (scissor plot), the CG band and the wing
                       station. Returns the objective + every constraint.
+                      The discrete control-surface picks (aileron / flap /
+                      elevator / rudder chord, flap deflection, takeoff
+                      technique) are chosen inside the loop, or held fixed
+                      when combo.picks is set (optimize() does that, so the
+                      objective is smooth for SLSQP's finite differences).
 
 Objective (Result.score): takeoff mass + P.stall_speed_weight_g_per_ms x the
 trimmed landing-configuration stall speed. Mass alone always shrinks the wing
 to the fastest stall speed any constraint allows.
 
-run()               - staged search:
+run()               - staged search (one persistent worker pool, see Pool):
    A  airframe technology (wing airfoil x construction in P.wing_constructions), screened with
       reference powertrains
    B  every motor x prop x battery-family combination, screened in parallel
       on a 2-D (wing area x aspect ratio) grid
-   C  multi-start SLSQP over (S, AR, tail-arm) for the 24 best candidates,
-      continuous battery
+   C  multi-start SLSQP over (S, AR, tail-arm) for the 12 best distinct
+      candidates x every control-surface configuration, continuous battery
    D  snap to REAL catalog batteries and re-optimize with the pack fixed
+   T  wing twist: every tip airfoil with washout and taper free, for the best 3
+
+Environment / flags (tooling only - not design inputs):
+   SIZING_MAX_COMBOS=N     restrict the search to N powertrains (test the pool / pipeline quickly)
+   SIZING_JOB_TIMEOUT_S=s  per-job timeout in the worker pool (a stuck job is logged and skipped)
+   SIZING_DEBUG=1          print the convergence history of every evaluate()
 """
 import math
+import multiprocessing as mp
 import os
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field, replace
-from functools import lru_cache
+import time
+import traceback
 
-import numpy as np
-from scipy.optimize import minimize
+THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+               "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")
 
-import requirements  # noqa: F401  (registers requirement parameters)
-from aerodynamics import Aero, WingSections, lift_slope_3d
-import dynamics
-import lateral
-from controls import tail_and_elevator, wing_controls
-from atmosphere import G0, isa
-from catalog import (airfoil, battery_families, motors, pick_esc, props,
+
+def single_thread_env():
+    """One BLAS/OpenMP thread per process: the pool already uses every core, and
+    threaded BLAS inside forked/spawned workers oversubscribes or deadlocks
+    (Accelerate/OpenBLAS). Must run before numpy is imported to affect this
+    process; worker processes inherit the environment."""
+    for v in THREAD_VARS:
+        os.environ.setdefault(v, "1")
+
+
+single_thread_env()
+
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait  # noqa: E402
+from dataclasses import dataclass, field, replace  # noqa: E402
+
+import numpy as np  # noqa: E402
+from scipy.optimize import minimize  # noqa: E402
+
+import requirements  # noqa: F401,E402  (registers requirement parameters)
+from aerodynamics import Aero, WingSections, lift_slope_3d  # noqa: E402
+import dynamics  # noqa: E402
+import lateral  # noqa: E402
+from controls import tail_and_elevator, wing_controls  # noqa: E402
+from atmosphere import G0, isa  # noqa: E402
+from catalog import (airfoil, battery_families, motors, pick_esc, props,  # noqa: E402
                      wing_airfoil_names)
-from geometry import build
-from mission import mission_bmf, performance
-from parameters import P
-from propulsion import V_GRID, Powertrain
-from weights import (avionics_power_w, cg_budget, component_stations,
+from geometry import build  # noqa: E402
+from mission import mission_bmf, performance  # noqa: E402
+from parameters import P  # noqa: E402
+from propulsion import V_GRID, Powertrain  # noqa: E402
+from weights import (avionics_power_w, cg_budget, component_stations,  # noqa: E402
                      design_cruise_speed, gear_checks, gear_state, gust_load_factor, mass_breakdown)
 
 X_BOUNDS = [(0.04, 0.60), (4.0, 20.0), (1.8, 5.0), (0.0, 6.0), (0.35, 1.0)]   # S, AR, tail arm/MAC, washout deg, taper
@@ -69,6 +98,7 @@ class Combo:
     tip_airfoil: str = None        # None = same as root (no aerodynamic twist)
     washout: float = 0.0           # deg, used when x has only 3 variables
     taper: float = None            # used when x has fewer than 5 variables (None = P.wing_taper)
+    picks: dict = None             # fixed discrete control-surface picks (None = chosen inside evaluate)
 
     def label(self):
         b = self.battery.name if self.battery is not None else self.family.name + " (continuous)"
@@ -89,11 +119,11 @@ class Result:
 
     @property
     def score(self):
-        """Objective [kg]: mass + (stall-speed worth) x V_stall."""
-        if not math.isfinite(self.m):
+        """Objective [kg]: mass + (stall-speed worth) x V_stall. A design without a
+        finite stall speed is not a design (inf), never a free stall-speed bonus."""
+        if not (math.isfinite(self.m) and math.isfinite(self.vs)):
             return math.inf
-        w = P.stall_speed_weight_g_per_ms / 1000.0
-        return self.m + (w * self.vs if math.isfinite(self.vs) else 0.0)
+        return self.m + P.stall_speed_weight_g_per_ms / 1000.0 * self.vs
 
     @property
     def feasible(self):
@@ -156,13 +186,40 @@ def current_limit_cap(cap, perf, motor, batt):
 
 FREEZE_IT = 6     # iterations before discrete control-surface picks are frozen
 CONTROL_CONFIGS = ("none", "flaps", "flaperons")
+CONV_WINDOW = 24  # iterations: a limit cycle (kinks such as trusted-throw ends) is judged over this window
+
+
+def converged_step(d):
+    """Fixed-point convergence of one iteration: every coupled quantity's change
+    (d = dict of increments) below its tolerance."""
+    sv, sh = max(d["sv"], 1e-3), max(d["sh"], 1e-3)
+    return (d["dm"] < 1e-4 and d["de"] < 1e-3 and d["dsv"] < 1e-4 * sv and d["dsh"] < 1e-4 * sh
+            and d["dcap"] < 1e-5 and d["dx"] < 2e-5 and d["db"] < 1e-4 and d["ddih"] < 0.02)
+
+
+def converged_cycle(hist):
+    """A loop that settles into a small limit cycle instead of a point is
+    converged when the cycle's peak-to-peak amplitude (over the last
+    CONV_WINDOW iterations) is inside the same tolerances: the design is then
+    determined to within them. hist = list of state dicts (m, E, sv, sh, cap,
+    x, band, dih; x None when the wing station is clamped)."""
+    if len(hist) < CONV_WINDOW:
+        return False
+    w = hist[-CONV_WINDOW:]
+    ptp = lambda k: max(h[k] for h in w) - min(h[k] for h in w)
+    x_ok = any(h["x"] is None for h in w) or ptp("x") < 2e-5
+    return (ptp("m") < 1e-4 and ptp("E") < 1e-3 and ptp("sv") < 1e-4 * max(w[-1]["sv"], 1e-3)
+            and ptp("sh") < 1e-4 * max(w[-1]["sh"], 1e-3) and ptp("cap") < 1e-5 and x_ok
+            and ptp("band") < 1e-4 and ptp("dih") < 0.02)
 
 
 def evaluate(x, combo, max_iter=200, fast=False):
     """x = (S, AR, tail arm / MAC[, washout deg[, taper]]).
     fast=True: screening mode - no control-surface / elevator sizing (ailerons
     only, Raymer tails, rudder-only engine-out, wing over the bay centre, level
-    ground stance). Used only to RANK powertrains."""
+    ground stance). Used only to RANK powertrains.
+    combo.picks = dict(ctrl=, tail=, rudder_cf=) holds the discrete control-surface
+    picks fixed from the first iteration (detail["picks"] returns the picks used)."""
     S, AR, lt = (float(v) for v in x[:3])
     washout = float(x[3]) if len(x) > 3 else float(combo.washout)
     taper = float(x[4]) if len(x) > 4 else (combo.taper if combo.taper is not None else P.wing_taper)
@@ -177,12 +234,16 @@ def evaluate(x, combo, max_iter=200, fast=False):
     m, sv_eo, sh_trim, n_lim, V_C, cap = 1.5, 0.0, 0.0, P.n_limit_maneuver, 0.0, 1.0
     eo_info, lat, ctrl, tail, bal = {}, None, None, None, None
     ctrl_choice = tail_choice = rudder_cf = None
+    fixed = bool(combo.picks) and not fast
+    if fixed:
+        ctrl_choice, tail_choice, rudder_cf = (combo.picks.get(k) for k in ("ctrl", "tail", "rudder_cf"))
+    hist = []
     flaps_prev, ground_cl = None, None
     x_qc, band, trim, dihedral, dyn, gear_st = None, None, None, 0.0, None, None
     perf = bmf = None
     converged = False
     for it in range(max_iter):
-        frozen = it >= FREEZE_IT
+        frozen = fixed or it >= FREEZE_IT
         geom = build(S, AR, lt, secs, motor, prop, batt, sv_eo, washout, sh_trim, x_qc, taper, dihedral, gear_st)
         aero = Aero(geom, secs, taf, atm, flaps_prev, trim)
         if not fast:
@@ -242,7 +303,7 @@ def evaluate(x, combo, max_iter=200, fast=False):
             sv_new = float(np.clip(max(sv_new, sv_re), 0.5 * geom.vtail.S, 2.0 * geom.vtail.S))
             x_qc_new = bal["x_qc_target"]
             trim = dict(h=tail["h_cg_fwd"], c_lt=geom.wing.mac / geom.l_t)
-        if it == FREEZE_IT - 1:
+        if it == FREEZE_IT - 1 and not fixed:
             ctrl_choice = ctrl["choice"] if ctrl else None
             tail_choice = tail["choice"] if tail else None
             rudder_cf = (lat or {}).get("rudder_cf") or eo_info.get("rudder_cf")
@@ -292,11 +353,14 @@ def evaluate(x, combo, max_iter=200, fast=False):
         if os.environ.get("SIZING_DEBUG"):
             print(f"  it {it:2d} m {m:.5f} dm {dm:.1e} dsv {dsv:.1e} dsh {dsh:.1e} dcap {dcap:.1e} "
                   f"dx {dx:.1e} db {db:.1e} Sv {sv_eo:.5f} Sh {sh_trim:.5f}")
-        if (frozen and dm < 1e-4 and de < 1e-3 and dsv < 1e-4 * max(sv_eo, 1e-3)
-                and dsh < 1e-4 * max(sh_trim, 1e-3) and dcap < 1e-5 and dx < 2e-5 and db < 1e-4
-                and ddih < 0.02):
-            converged = True
-            break
+        if frozen:
+            hist.append(dict(m=m, E=batt.energy_wh, sv=sv_eo, sh=sh_trim, cap=cap,
+                             x=None if (fast or geom.x_qc_clamped) else x_qc,
+                             band=band if band is not None else 0.0, dih=dihedral))
+            if converged_step(dict(dm=dm, de=de, dsv=dsv, dsh=dsh, dcap=dcap, dx=dx, db=db, ddih=ddih,
+                                   sv=sv_eo, sh=sh_trim)) or converged_cycle(hist):
+                converged = True
+                break
 
     st = perf["static"]
     lc = lat["cons"] if lat else {}
@@ -349,7 +413,8 @@ def evaluate(x, combo, max_iter=200, fast=False):
                   winfo=winfo, esc=esc, battery=batt, atm=atm, p_av=p_av, V_C=V_C,
                   throttle_cap=cap, throttle_needed=throttle_cap_update(1.0, perf, pt, W) if cap >= 1.0 else cap,
                   engine_out=eo_info, lateral=lat, controls=ctrl, tail=tail,
-                  balance=bal, washout=washout, secs=secs, dynamics=dyn)
+                  balance=bal, washout=washout, secs=secs, dynamics=dyn,
+                  picks=None if fast else dict(ctrl=ctrl_choice, tail=tail_choice, rudder_cf=rudder_cf))
     return Result(True, m, tuple(x), combo, cons, detail, vs=float(perf["V_s_landing"]))
 
 
@@ -382,12 +447,53 @@ def optimize_multistart(combo, x0):
     S, AR, lt = x0[:3]
     alt = (S * 1.15, min(max(AR * 0.8, X_BOUNDS[1][0]), P.span_max_m ** 2 / (S * 1.15)), 2.6) \
         + tuple(x0[3:])
-    res = [optimize(combo, x) for x in (x0, alt)]
-    feas = [r for r in res if r.feasible]
-    return min(feas, key=lambda r: r.score) if feas else min(res, key=lambda r: r.violation)
+    return better(optimize(combo, x0), optimize(combo, alt))
 
 
-def optimize(combo, x0):
+MAX_PICK_ROUNDS = 3   # outer loop over the discrete picks (re-pick at the optimum until stable)
+
+
+def better(a, b):
+    """The better of two Results: feasible first, then lower score; else less violated."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    ka = (not a.feasible, a.score if a.feasible else a.violation)
+    kb = (not b.feasible, b.score if b.feasible else b.violation)
+    return b if kb < ka else a
+
+
+def picks_of(r):
+    """The discrete picks a converged full-model evaluation settled on (None if incomplete)."""
+    pk = r.detail.get("picks") if r is not None and r.ok else None
+    return pk if pk and all(pk.get(k) is not None for k in ("ctrl", "tail", "rudder_cf")) else None
+
+
+def optimize(combo, x0, maxiter=60):
+    """SLSQP over the continuous variables with the discrete control-surface picks
+    HELD FIXED (taken from x0's converged evaluation), so the objective and the
+    constraints are smooth within a finite-difference step. Outer loop: re-pick
+    at the optimum; if the picks change, re-optimize from there with the new
+    picks (until they are stable, a set repeats, or MAX_PICK_ROUNDS). The best
+    result of all rounds wins; it carries its picks in result.combo.picks."""
+    free = replace(combo, picks=None)
+    picks = picks_of(evaluate(x0, free))
+    best, tried, x_start = None, [], tuple(x0)
+    for _ in range(MAX_PICK_ROUNDS):
+        r = _slsqp(replace(combo, picks=picks), x_start, maxiter)
+        best = better(best, r)
+        tried.append(picks)
+        if not r.ok or picks is None:
+            break
+        new = picks_of(evaluate(r.x, free))
+        if new is None or new in tried:
+            break
+        picks, x_start = new, tuple(r.x)
+    return best
+
+
+def _slsqp(combo, x0, maxiter=60):
     nx = len(x0)
     bounds = list(X_BOUNDS[:nx])
     if nx > 3:
@@ -398,6 +504,7 @@ def optimize(combo, x0):
     to_z = lambda x: (np.asarray(x) - lo) / (hi - lo)
     to_x = lambda z: lo + np.clip(z, 0, 1) * (hi - lo)
     cache = {}
+    n_cons = N_CONS + (combo.battery is not None)
 
     def ev(z):
         key = tuple(np.round(z, 10))
@@ -407,17 +514,20 @@ def optimize(combo, x0):
 
     def f(z):
         r = ev(z)
-        return r.score if r.ok else 50.0
+        sc = r.score if r.ok else math.inf
+        return sc if math.isfinite(sc) else 50.0
 
     def cons_fun(z):
         r = ev(z)
         if not r.ok:
-            return -np.ones(N_CONS + (combo.battery is not None))
-        return np.array(list(r.cons.values()))
+            return -np.ones(n_cons)
+        c = np.array(list(r.cons.values()), dtype=float)
+        # SLSQP needs finite values: NaN/inf margins (e.g. an infinite ground roll) -> large finite
+        return np.clip(np.nan_to_num(c, nan=-10.0, posinf=10.0, neginf=-10.0), -10.0, 10.0)
 
     res = minimize(f, to_z(x0), method="SLSQP", bounds=[(0, 1)] * nx,
                    constraints=[{"type": "ineq", "fun": cons_fun}],
-                   options=dict(maxiter=60, ftol=1e-6, eps=2e-3))
+                   options=dict(maxiter=maxiter, ftol=1e-6, eps=2e-3))
     best = ev(res.x)
     # keep the best feasible point the optimizer visited
     feas = [r for r in cache.values() if r.feasible]
@@ -453,46 +563,208 @@ def propulsion_combos():
     return out
 
 
+# ------------------------------------------------------------------ worker pool
+JOB_TIMEOUT_S = 1800.0   # tooling default: a full-model multistart job takes minutes; env SIZING_JOB_TIMEOUT_S
+POOL_POLL_S = 2.0
+
+
+def _worker_init():
+    single_thread_env()                       # (inherited already; kept for executors made elsewhere)
+
+
+def _call(fn, args):
+    """Runs one job in a worker; an exception comes back as text instead of
+    killing the whole map."""
+    try:
+        return True, fn(args)
+    except Exception:                         # noqa: BLE001 - keep the search going
+        return False, traceback.format_exc()
+
+
+class Pool:
+    """ONE persistent process pool for a whole run (catalog / polar caches stay
+    warm in the workers). spawn start method (fork after numpy/BLAS and
+    NeuralFoil are loaded can deadlock, notably on macOS), one BLAS thread per
+    worker, jobs submitted individually and collected as they complete, each
+    job guarded (an exception is logged and gives None), and a per-job timeout:
+    a job running longer than `timeout` s is logged and skipped and the pool is
+    recycled (its stuck worker terminated) before the remaining jobs resume.
+    workers=0 runs the jobs inline (no subprocesses, no timeout; debugging)."""
+
+    MAX_RESTARTS = 4
+
+    def __init__(self, workers=None, timeout=None, log=print, context="spawn"):
+        self.workers = workers
+        self.timeout = float(timeout if timeout is not None else
+                             os.environ.get("SIZING_JOB_TIMEOUT_S", JOB_TIMEOUT_S))
+        self.log, self.context, self._ex = log, context, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _executor(self):
+        if self._ex is None:
+            single_thread_env()
+            self._ex = ProcessPoolExecutor(max_workers=self.workers, mp_context=mp.get_context(self.context),
+                                           initializer=_worker_init)
+        return self._ex
+
+    def _recycle(self):
+        ex, self._ex = self._ex, None
+        if ex is None:
+            return
+        procs = list((getattr(ex, "_processes", None) or {}).values())
+        ex.shutdown(wait=False, cancel_futures=True)
+        for pr in procs:                       # a stuck worker never returns: terminate it
+            try:
+                if pr.is_alive():
+                    pr.terminate()
+                pr.join(timeout=5)
+            except Exception:                  # noqa: BLE001
+                pass
+
+    def close(self):
+        if self._ex is not None:
+            self._ex.shutdown(wait=True, cancel_futures=True)
+            self._ex = None
+
+    def map(self, fn, jobs, label="job"):
+        """[fn(job) for job in jobs] in parallel; None for a job that raised,
+        timed out or whose worker died."""
+        jobs = list(jobs)
+        out = [None] * len(jobs)
+        if self.workers == 0:
+            for i, j in enumerate(jobs):
+                ok, val = _call(fn, j)
+                out[i] = val if ok else self._failed(label, i, j, val)
+            return out
+        todo, restarts = list(range(len(jobs))), 0
+        while todo:
+            ex = self._executor()
+            futs = {ex.submit(_call, fn, jobs[i]): i for i in todo}
+            todo, started, pending, recycle = [], {}, set(futs), False
+            while pending:
+                done, pending = wait(pending, timeout=POOL_POLL_S, return_when=FIRST_COMPLETED)
+                now = time.time()
+                for f in done:
+                    i = futs[f]
+                    try:
+                        ok, val = f.result()
+                    except Exception as e:     # noqa: BLE001 - BrokenProcessPool: a worker died
+                        todo.append(i)
+                        recycle = True
+                        self.log(f"[pool] {label} {i}: worker lost ({type(e).__name__}); will retry")
+                        continue
+                    out[i] = val if ok else self._failed(label, i, jobs[i], val)
+                for f in pending:              # running() = handed to a worker (or next in its queue)
+                    if f not in started and f.running():
+                        started[f] = now
+                stuck = [f for f in pending if f in started and now - started[f] > self.timeout]
+                if stuck:
+                    for f in stuck:
+                        i = futs[f]
+                        self.log(f"[pool] {label} {i} exceeded {self.timeout:.0f} s - skipped "
+                                 f"({_describe(jobs[i])})")
+                    todo += [futs[f] for f in pending if f not in stuck]
+                    pending, recycle = set(), True
+            if recycle:
+                restarts += 1
+                self._recycle()
+                if restarts > self.MAX_RESTARTS and todo:
+                    self.log(f"[pool] {label}: giving up on {len(todo)} jobs after {restarts} pool restarts")
+                    break
+        return out
+
+    def _failed(self, label, i, job, tb):
+        self.log(f"[pool] {label} {i} raised ({_describe(job)}):\n{tb.rstrip()}")
+        return None
+
+
+def _describe(job):
+    for a in (job if isinstance(job, tuple) else (job,)):
+        if isinstance(a, Combo):
+            return a.label()
+    return repr(job)[:160]
+
+
 def _screen_job(args):
     af, cons_, mname, pname, fam = args
-    r = screen(Combo(af, cons_, mname, pname, family=fam))
+    try:
+        r = screen(Combo(af, cons_, mname, pname, family=fam))
+    except Exception as e:                    # noqa: BLE001 - one bad combination must not stop the search
+        print(f"screen failed: {af} {cons_} {mname} {pname} {fam.name}: {type(e).__name__}: {e}")
+        return None
     if r is None:
         return None
     return (r.feasible, r.score, r.violation, r.x, af, cons_, mname, pname, fam.name)
 
 
-def run(verbose=True, workers=None):
-    import time
+def max_combos():
+    """SIZING_MAX_COMBOS (or conceptual.py --max-combos): restrict the search to N
+    powertrains - for testing the pipeline / pool only, never for a design."""
+    v = os.environ.get("SIZING_MAX_COMBOS")
+    return int(v) if v else None
+
+
+def _restrict(combos, n):
+    """n powertrains spread evenly over the static-thrust range."""
+    if not n or n >= len(combos):
+        return combos
+    order = sorted(range(len(combos)), key=lambda i: combos[i][3])
+    idx = sorted({order[round(k * (len(order) - 1) / max(n - 1, 1))] for k in range(n)})
+    return [combos[i] for i in idx]
+
+
+def run(verbose=True, workers=None, pool=None, limit=None):
+    """Staged search A-B-C-D-T (module docstring). `pool`: a Pool to reuse
+    (conceptual.py passes one for the whole run); `limit`: restrict to that many
+    powertrains (default SIZING_MAX_COMBOS; None = all)."""
     t0 = time.time()
     _log = print if verbose else (lambda *a, **k: None)
 
     def log(msg):
-        _log(f"{msg}   [{time.time() - t0:5.0f} s]")
+        _log(f"{msg}   [{time.time() - t0:5.0f} s]", flush=True)
+    own = pool is None
+    pool = pool or Pool(workers, log=_log)
+    try:
+        return _run(pool, log, _log, limit if limit is not None else max_combos())
+    finally:
+        if own:
+            pool.close()
+
+
+def _run(pool, log, _log, limit):
     fams = {f.name: f for f in battery_families()}
     combos = propulsion_combos()
     log(f"[B0] {len(combos)} motor/prop/battery-family combinations pass the static check")
+    if limit:
+        combos = _restrict(combos, limit)
+        log(f"[B0] RESTRICTED search (SIZING_MAX_COMBOS={limit}): {len(combos)} combinations - "
+            "pipeline test only, not a design result")
+    n_cand = min(12, limit) if limit else 12
 
     # ---- A: airframe technology, screened with a stratified sample of powertrains
     order = sorted(range(len(combos)), key=lambda i: combos[i][3])
     refs = [combos[i] for i in order[::max(1, len(order) // 36)]]
     jobs = [(af, cn, r[0], r[1], r[2]) for af in wing_airfoil_names() for cn in P.wing_constructions for r in refs]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        resA = [r for r in ex.map(_screen_job, jobs, chunksize=4) if r is not None]
+    resA = [r for r in pool.map(_screen_job, jobs, "A-screen") if r is not None]
     tech = {}
-    for feas, m, viol, x, af, cn, *_ in resA:
+    for feas, sc, viol, x, af, cn, *_ in resA:
         k = (af, cn)
-        score = m if feas else 100 + viol
-        tech[k] = min(tech.get(k, math.inf), score)
+        tech[k] = min(tech.get(k, math.inf), sc if feas else 100 + viol)
     ranked = sorted(tech.items(), key=lambda kv: kv[1])
-    log("[A ] airframe technology ranking (best screened score = mass + stall-speed worth, kg):")
-    for (af, cn), s in ranked:
-        _log(f"       {af:9s} {cn:14s} {s:7.3f}" if s < 100 else f"       {af:9s} {cn:14s} infeasible")
+    log(f"[A ] {len(jobs)} screens; airframe technology ranking (best screened score = mass + stall-speed "
+        "worth, kg):")
+    for (af, cn), sc in ranked:
+        _log(f"       {af:9s} {cn:14s} {sc:7.3f}" if sc < 100 else f"       {af:9s} {cn:14s} infeasible")
     top_tech = [k for k, _ in ranked[:3]]
 
     # ---- B: every powertrain with the top airframe technologies
     jobs = [(af, cn, c[0], c[1], c[2]) for (af, cn) in top_tech for c in combos]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        resB = [r for r in ex.map(_screen_job, jobs, chunksize=4) if r is not None]
+    resB = [r for r in pool.map(_screen_job, jobs, "B-screen") if r is not None]
     feasB = sorted([r for r in resB if r[0]], key=lambda r: r[1])
     log(f"[B ] screened {len(jobs)} designs, {len(feasB)} feasible")
     if not feasB:
@@ -507,20 +779,20 @@ def run(verbose=True, workers=None):
             continue
         seen.add(key)
         cand.append(r)
-        if len(cand) >= 12:
+        if len(cand) >= n_cand:
             break
     jobsC = [(Combo(r[4], r[5], r[6], r[7], family=fams[r[8]], controls=cfg), r[3], True)
              for r in cand for cfg in CONTROL_CONFIGS]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        resC = list(ex.map(_opt_job, jobsC))
+    resC = pool.map(_opt_job, jobsC, "C-optimize")
     resC = sorted([r for r in resC if r is not None and r.feasible], key=lambda r: r.score)
-    log(f"[C ] refined {len(jobsC)} candidate x control-configuration designs (multi-start SLSQP)")
+    log(f"[C ] refined {len(jobsC)} candidate x control-configuration designs (multi-start SLSQP), "
+        f"{len(resC)} feasible")
     if not resC:
         raise RuntimeError("no feasible design with control surfaces sized")
 
     # ---- D: snap to real batteries - the best 12 overall PLUS the best 2 of every
     #         battery family, so no single chemistry can crowd out the others
-    pick = list(resC[:12])
+    pick = list(resC[:n_cand])
     for fam_name in {r.combo.family.name for r in resC}:
         pick += [r for r in resC if r.combo.family.name == fam_name][:2]
     pick = list({id(r): r for r in pick}.values())
@@ -532,10 +804,9 @@ def run(verbose=True, workers=None):
         for b in opts:
             c = replace(r.combo, family=None, battery=b)
             jobsD.append((c, r.x, False))
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        resD = list(ex.map(_opt_job, jobsD))
+    resD = pool.map(_opt_job, jobsD, "D-battery")
     resD = sorted([r for r in resD if r is not None and r.feasible], key=lambda r: r.score)
-    log(f"[D ] {len(resD)} feasible designs with real catalog batteries")
+    log(f"[D ] {len(resD)} feasible designs with real catalog batteries (of {len(jobsD)})")
     if not resD:
         raise RuntimeError("no feasible design with a real battery")
 
@@ -546,14 +817,32 @@ def run(verbose=True, workers=None):
         for tip in wing_airfoil_names():
             c = replace(r.combo, tip_airfoil=tip)
             jobsT.append((c, tuple(r.x[:3]) + (1.0, P.wing_taper), False))   # washout AND taper free
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        resT = list(ex.map(_opt_job, jobsT))
+    resT = pool.map(_opt_job, jobsT, "T-twist")
     final = sorted([r for r in resD + resT if r is not None and r.feasible], key=lambda r: r.score)
     log(f"[T ] twist / tip-airfoil refinement: {len(jobsT)} designs")
     return final
 
 
-def twist_study(best, workers=None):
+def _study(pool, workers, fn, jobs, label):
+    own = pool is None
+    pool = pool or Pool(workers)
+    try:
+        return pool.map(fn, jobs, label)
+    finally:
+        if own:
+            pool.close()
+
+
+def _row(r, **key):
+    """Trade-study row; the stripped Result rides along under '_result' (never
+    written to JSON) so a better study design can compete for the final pick."""
+    if r is None or not r.ok:
+        return dict(key, ok=False)
+    return dict(key, ok=True, feasible=r.feasible, misses=[k for k, v in r.cons.items() if v < -1e-4],
+                **r.detail["summary"], _result=r)
+
+
+def twist_study(best, workers=None, pool=None):
     """Trade study for the winning design: every tip airfoil x fixed washout,
     each re-optimized (S, AR, tail arm) with the same parts. Returns rows."""
     washouts = (0.0, 2.0, 4.0, 6.0)
@@ -562,16 +851,8 @@ def twist_study(best, workers=None):
         for w in washouts:
             c = replace(best.combo, tip_airfoil=tip, washout=w, taper=_taper_of(best))
             jobs.append((c, tuple(best.x[:3]), False))
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        res = list(ex.map(_opt_job_full, jobs))
-    rows = []
-    for (c, _, _), r in zip(jobs, res):
-        if r is None or not r.ok:
-            rows.append(dict(tip=c.tip_airfoil, washout=c.washout, ok=False))
-            continue
-        rows.append(dict(tip=c.tip_airfoil, washout=c.washout, ok=True, feasible=r.feasible,
-                         misses=[k for k, v in r.cons.items() if v < -1e-4], **r.detail["summary"]))
-    return rows
+    res = _study(pool, workers, _opt_job_full, jobs, "twist-study")
+    return [_row(r, tip=c.tip_airfoil, washout=c.washout) for (c, _, _), r in zip(jobs, res)]
 
 
 def _taper_of(r):
@@ -581,63 +862,47 @@ def _taper_of(r):
 TAPERS = (0.35, 0.45, 0.6, 0.8, 1.0)
 
 
-def taper_study(best, workers=None):
+def taper_study(best, workers=None, pool=None):
     """Trade study for the winning design: fixed taper ratios, each re-optimized
     (S, AR, tail arm, washout) with the same parts. Shows why the optimizer's
     taper wins (tip Reynolds number, stall location, span efficiency)."""
     jobs = [(replace(best.combo, taper=t), tuple(best.x[:4]), False) for t in TAPERS]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        res = list(ex.map(_opt_job_full, jobs))
-    rows = []
-    for (c, _, _), r in zip(jobs, res):
-        if r is None or not r.ok:
-            rows.append(dict(taper=c.taper, ok=False))
-            continue
-        rows.append(dict(taper=c.taper, ok=True, feasible=r.feasible,
-                         misses=[k for k, v in r.cons.items() if v < -1e-4], **r.detail["summary"]))
-    return rows
+    res = _study(pool, workers, _opt_job_full, jobs, "taper-study")
+    return [_row(r, taper=c.taper) for (c, _, _), r in zip(jobs, res)]
 
 
 STALL_CAPS = (8.5, 9.0, 9.5, 10.0, 11.0, 12.0, 13.0, 15.0)
 
 
-def stall_study(best, workers=None):
+def stall_study(best, workers=None, pool=None):
     """Trade study for the winning design: the LIGHTEST design (mass objective,
     stall-speed weight 0) at each stall-speed cap, same parts, re-optimized
-    (S, AR, tail arm, washout). Shows what each m/s of stall speed costs."""
+    (S, AR, tail arm, washout). Shows what each m/s of stall speed costs.
+    (Row feasibility is under the cap; the '_result' is re-evaluated with the
+    nominal parameters before it may compete for the final design.)"""
     jobs = [(best.combo, tuple(best.x), cap) for cap in STALL_CAPS]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        res = list(ex.map(_opt_job_cap, jobs))
-    rows = []
-    for (_, _, cap), r in zip(jobs, res):
-        if r is None or not r.ok:
-            rows.append(dict(cap=cap, ok=False))
-            continue
-        rows.append(dict(cap=cap, ok=True, feasible=r.feasible,
-                         misses=[k for k, v in r.cons.items() if v < -1e-4], **r.detail["summary"]))
-    return rows
+    res = _study(pool, workers, _opt_job_cap, jobs, "stall-study")
+    return [_row(r, cap=cap) for (_, _, cap), r in zip(jobs, res)]
+
+
+def study_results(*studies):
+    """The Results behind trade-study rows - candidates for the final design
+    (re-evaluate them with the nominal parameters before comparing)."""
+    return [r["_result"] for rows in studies if rows for r in rows if r.get("_result") is not None]
 
 
 def _opt_job_cap(args):
     combo, x0, cap = args
-    try:
-        with P.override(stall_speed_max_ms=cap, stall_speed_weight_g_per_ms=0.0):
-            r = optimize_multistart(combo, x0)
-            if r.ok:
-                r.detail["summary"] = _summary(r)
-        return _strip(r, keep=("bmf", "summary"))
-    except Exception as e:   # pragma: no cover
-        print("optimize failed:", combo.label(), e)
-        return None
+    with P.override(stall_speed_max_ms=cap, stall_speed_weight_g_per_ms=0.0):
+        r = optimize_multistart(combo, x0)
+        if r.ok:
+            r.detail["summary"] = _summary(r)
+    return _strip(r, keep=("bmf", "summary"))
 
 
 def _opt_job(args):
     combo, x0, multistart = args
-    try:
-        return _strip(optimize_multistart(combo, x0) if multistart else optimize(combo, x0))
-    except Exception as e:   # pragma: no cover - keep the search going
-        print("optimize failed:", combo.label(), e)
-        return None
+    return _strip(optimize_multistart(combo, x0) if multistart else optimize(combo, x0))
 
 
 def _summary(r):
@@ -658,18 +923,15 @@ def _summary(r):
 
 def _opt_job_full(args):
     combo, x0, multistart = args
-    try:
-        r = optimize_multistart(combo, x0) if multistart else optimize(combo, x0)
-        if r.ok:
-            r.detail["summary"] = _summary(r)
-        return _strip(r, keep=("bmf", "summary"))
-    except Exception as e:   # pragma: no cover
-        print("optimize failed:", combo.label(), e)
-        return None
+    r = optimize_multistart(combo, x0) if multistart else optimize(combo, x0)
+    if r.ok:
+        r.detail["summary"] = _summary(r)
+    return _strip(r, keep=("bmf", "summary"))
 
 
 def _strip(r, keep=("bmf",)):
-    """Results cross process boundaries - drop heavy objects, re-evaluate later."""
+    """Results cross process boundaries - drop heavy objects, re-evaluate later
+    (combo.picks carries the discrete picks, so the re-evaluation reproduces it)."""
     if r is None:
         return None
     keep = {k: r.detail[k] for k in keep if k in r.detail}

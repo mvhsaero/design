@@ -608,7 +608,9 @@ def test_leg_sag_and_landing_energy_hand_calc():
     assert F == pytest.approx(k * dmax)
     # 14 CFR 23.473(d): W/S = 1 lb/ft^2 -> 4.4 ft/s; floored by the idle approach descent rate
     assert design_sink_rate(1 / 0.0208854, 1.0) == pytest.approx(4.4 * 0.3048)
-    assert design_sink_rate(1 / 0.0208854, 1.0, 2.0) == 2.0
+    with P.override(landing_sink_unflared=True):
+        assert design_sink_rate(1 / 0.0208854, 1.0, 2.0) == 2.0
+    assert design_sink_rate(1 / 0.0208854, 1.0, 2.0) == pytest.approx(4.4 * 0.3048)   # default: formula alone
 
 
 def test_main_gear_sizing_meets_its_checks(converged_design):

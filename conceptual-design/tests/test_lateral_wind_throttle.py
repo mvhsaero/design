@@ -172,9 +172,17 @@ def test_wind_penetration_constraint(design):
 
 # ---------------------------------------------------------------- throttle policy (option c)
 def test_full_throttle_in_normal_operation(design):
+    """Full throttle, unless that overloads the motor or battery: then the FC/ESC current limit holds the
+    rated current (sizing.current_limit_cap) - never a performance cap below it."""
     assert P.throttle_policy == "full"
-    assert design.detail["throttle_cap"] == 1.0
-    assert design.detail["pt"].cap == 1.0
+    d = design.detail
+    cap = d["throttle_cap"]
+    assert d["pt"].cap == pytest.approx(cap, rel=1e-4)       # (last-iteration under-relaxation)
+    k = max(d["perf"]["I_motor_max"] / d["pt"].motor.imax, d["perf"]["I_batt_max"] / d["battery"].i_max)
+    if cap < 1.0:
+        assert k == pytest.approx(1.0, abs=2e-3)          # held at the rating
+    else:
+        assert k <= 1.0 + 1e-6
 
 
 def test_engine_out_throttle_meets_oei_gradient_and_sizes_the_fin(design):

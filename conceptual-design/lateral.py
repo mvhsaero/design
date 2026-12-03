@@ -461,14 +461,20 @@ def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=No
             t, g, V = 1.0, g1, V1
         else:
             lo, hi = 0.15, 1.0
-            g_lo = f(lo)[0]
+            g_lo, g_hi = f(lo)[0], g1
             if g_lo >= g_req:
-                hi = lo
+                t = lo
             else:
-                for _ in range(12):                           # ~2e-4 in throttle
+                for _ in range(16):
                     mid = 0.5 * (lo + hi)
-                    lo, hi = (mid, hi) if f(mid)[0] < g_req else (lo, mid)
-            t = hi
+                    g_mid = f(mid)[0]
+                    if g_mid < g_req:
+                        lo, g_lo = mid, g_mid
+                    else:
+                        hi, g_hi = mid, g_mid
+                # root interpolated inside the final bracket: continuous in the design (returning a
+                # bracket end made t_eo - and the fin it sizes - jump by one bisection step)
+                t = lo + (hi - lo) * (g_req - g_lo) / max(g_hi - g_lo, 1e-12)
             g, V = f(t)
     return dict(throttle=float(t), gradient=float(g), V=float(V), gradient_full_throttle=float(g1),
                 gradient_min=g_req, meets_gradient=bool(g >= g_req - 1e-6), V_mc=P.vmc_ratio * perf["V_s"])
