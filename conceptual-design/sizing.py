@@ -265,13 +265,15 @@ def evaluate(x, combo, max_iter=200, fast=False):
         # ---- couplings
         W = m * G0
         if fast:
-            sv_new, eo_info = lateral.fin_engine_out_simple(geom, pt, perf["V_s"], atm, perf=perf, W=W)
+            sv_new, eo_info = lateral.fin_engine_out_simple(geom, pt, perf["V_s"], atm, perf=perf, W=W,
+                                                            t_hint=(eo_info or {}).get("throttle_eo"))
             sh_new = 0.0
         else:
             # rudder chord: the whole grid is compared once (at the freeze iteration);
             # before that a mid-grid value, after it the frozen pick
             cf_use = rudder_cf if frozen else (None if it == FREEZE_IT - 1 else P.rudder_cf_grid[len(P.rudder_cf_grid) // 2])
-            sv_new, lat = lateral.fin_requirements(geom, aero, pt, perf, ctrl, atm, W, cf_use)
+            t_hint = ((lat or {}).get("oei") or {}).get("throttle")
+            sv_new, lat = lateral.fin_requirements(geom, aero, pt, perf, ctrl, atm, W, cf_use, t_hint)
             sv_new = float(np.clip(sv_new, 0.5 * geom.vtail.S, 2.0 * geom.vtail.S))
             eo = lat["engine_out"] or {}
             eo_info = dict(V_mc=eo.get("V", P.vmc_ratio * perf["V_s"]), T_one=eo.get("T_one", 0.0),
@@ -564,7 +566,8 @@ def propulsion_combos():
 
 
 # ------------------------------------------------------------------ worker pool
-JOB_TIMEOUT_S = 1800.0   # tooling default: a full-model multistart job takes minutes; env SIZING_JOB_TIMEOUT_S
+JOB_TIMEOUT_S = 7200.0   # catches HUNG jobs only: a full-model multistart job legitimately takes ~15-35 min
+                         # (10 workers sharing the CPU); env SIZING_JOB_TIMEOUT_S
 POOL_POLL_S = 2.0
 
 
@@ -648,7 +651,8 @@ class Pool:
             todo, started, pending, recycle = [], {}, set(futs), False
             while pending:
                 done, pending = wait(pending, timeout=POOL_POLL_S, return_when=FIRST_COMPLETED)
-                now = time.time()
+                now = time.monotonic()             # not wall time: a sleeping machine does not
+                                                   # count against a job (macOS: pauses in sleep)
                 for f in done:
                     i = futs[f]
                     try:

@@ -442,12 +442,14 @@ def oei_climb(geom, aero, pt, perf, atm, W, aileron, rudder_cf, throttle, S_v=No
     return float(grad[k]), float(Vs[k])
 
 
-def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=None, trim_drag=True):
+def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=None, trim_drag=True, t_hint=None):
     """Engine-out throttle t_eo the flight controller allows the operating motor: the
     smallest that gives oei_climb_gradient_min at the best one-engine speed (bisection;
     the gradient rises with throttle). If full throttle cannot, t_eo = 1 and the
     drift-down gradient is reported (flag, not a constraint - see the parameter).
-    throttle_policy 'min_cap': t_eo = the all-mode cap (old behaviour)."""
+    throttle_policy 'min_cap': t_eo = the all-mode cap (old behaviour).
+    t_hint: the previous sizing iteration's t_eo - the root is bracketed within
+    +/-0.02 of it when it can be (same root, fewer climb solves)."""
     lms = {}
     f = lambda t: oei_climb(geom, aero, pt, perf, atm, W, aileron, rudder_cf, t, S_v, trim_drag, lms)
     g_req = P.oei_climb_gradient_min
@@ -460,21 +462,52 @@ def engine_out_throttle(geom, aero, pt, perf, atm, W, aileron, rudder_cf, S_v=No
         if g1 < g_req:
             t, g, V = 1.0, g1, V1
         else:
-            lo, hi = 0.15, 1.0
-            g_lo, g_hi = f(lo)[0], g1
+            lo, hi, g_hi, g_lo = 0.15, 1.0, g1, None
+            if t_hint is not None and 0.15 < t_hint < 1.0:
+                g_h = f(t_hint)[0]
+                if g_h >= g_req:
+                    hi, g_hi = t_hint, g_h
+                    b = max(0.15, t_hint - 0.02)
+                    g_b = f(b)[0]
+                    if g_b < g_req or b == 0.15:
+                        lo, g_lo = b, g_b
+                else:
+                    lo, g_lo = t_hint, g_h
+                    b = min(1.0, t_hint + 0.02)
+                    g_b = g1 if b == 1.0 else f(b)[0]
+                    if g_b >= g_req:
+                        hi, g_hi = b, g_b
+            if g_lo is None:
+                g_lo = f(lo)[0]
             if g_lo >= g_req:
                 t = lo
             else:
-                for _ in range(16):
-                    mid = 0.5 * (lo + hi)
+                # Illinois regula falsi on gradient(t) = g_req (the gradient is close to linear in
+                # throttle, so 3-5 climb solves instead of a 16-step bisection), then the root is
+                # interpolated inside the final bracket: continuous in the design (a bracket end
+                # would make t_eo - and the fin it sizes - jump)
+                side, tl, th = 0, g_lo, g_hi                  # tl/th: true gradients at lo/hi
+                for _ in range(12):
+                    if hi - lo < 1e-3:
+                        break
+                    mid = lo + (hi - lo) * (g_req - g_lo) / max(g_hi - g_lo, 1e-12)
+                    mid = min(max(mid, lo + 1e-4 * (hi - lo)), hi - 1e-4 * (hi - lo))
                     g_mid = f(mid)[0]
+                    if abs(g_mid - g_req) < 1e-9:
+                        lo = hi = mid
+                        g_lo = g_hi = g_mid
+                        break
                     if g_mid < g_req:
-                        lo, g_lo = mid, g_mid
+                        lo, g_lo, tl = mid, g_mid, g_mid
+                        if side == -1:
+                            g_hi = g_req + 0.5 * (g_hi - g_req)
+                        side = -1
                     else:
-                        hi, g_hi = mid, g_mid
-                # root interpolated inside the final bracket: continuous in the design (returning a
-                # bracket end made t_eo - and the fin it sizes - jump by one bisection step)
-                t = lo + (hi - lo) * (g_req - g_lo) / max(g_hi - g_lo, 1e-12)
+                        hi, g_hi, th = mid, g_mid, g_mid
+                        if side == 1:
+                            g_lo = g_req + 0.5 * (g_lo - g_req)
+                        side = 1
+                t = lo if hi == lo else lo + (hi - lo) * (g_req - tl) / max(th - tl, 1e-12)
             g, V = f(t)
     return dict(throttle=float(t), gradient=float(g), V=float(V), gradient_full_throttle=float(g1),
                 gradient_min=g_req, meets_gradient=bool(g >= g_req - 1e-6), V_mc=P.vmc_ratio * perf["V_s"])
@@ -576,7 +609,7 @@ def _smallest_fin(geom, aero, pt, atm, V_s, aileron, cf, W, eo_now, throttle=Non
     return hi
 
 
-def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
+def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None, t_hint=None):
     """Fin area the coupled engine-out trim needs (S_v * rudder ratio: the fin
     side force needed is ~ fixed, the fin's capacity scales with its area),
     best rudder chord fraction, crosswind check and lateral constraints.
@@ -587,7 +620,7 @@ def fin_requirements(geom, aero, pt, perf, ctrl, atm, W, rudder_cf=None):
     oei = None
     if P.engine_out_sizing:
         cf_ref = rudder_cf or P.rudder_cf_grid[len(P.rudder_cf_grid) // 2]
-        oei = engine_out_throttle(geom, aero, pt, perf, atm, W, a, cf_ref)
+        oei = engine_out_throttle(geom, aero, pt, perf, atm, W, a, cf_ref, t_hint=t_hint)
     t_eo = oei["throttle"] if oei else None
     best = None
     for cf in grid:
@@ -656,13 +689,13 @@ def rudder_section_cl(re, cf, d_max, conf_min, step=10000):
     return (1 - w) * a[0] + w * b[0], (1 - w) * a[1] + w * b[1]
 
 
-def fin_engine_out_simple(geom, pt, V_s, atm, cf_fixed=None, perf=None, W=None):
+def fin_engine_out_simple(geom, pt, V_s, atm, cf_fixed=None, perf=None, W=None, t_hint=None):
     """Screening only: rudder alone holds the engine-out yaw, no sideslip. Live motor
     at the engine-out throttle without trim drag (perf, W given) or the default."""
     if not P.engine_out_sizing:
         return 0.0, {}
     V_mc = P.vmc_ratio * V_s
-    t_eo = (engine_out_throttle(geom, None, pt, perf, atm, W, None, None, trim_drag=False)["throttle"]
+    t_eo = (engine_out_throttle(geom, None, pt, perf, atm, W, None, None, trim_drag=False, t_hint=t_hint)["throttle"]
             if perf is not None and W is not None else engine_out_throttle_default(pt))
     T_one = float(np.interp(V_mc, V_GRID, one_motor_thrust(pt, t_eo)))
     N = T_one * geom.y_eng

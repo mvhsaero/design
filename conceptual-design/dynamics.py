@@ -327,7 +327,9 @@ def _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
     return Ixx, Izz, out
 
 
-def _modes_at(base, m, atm, geom, dihedral_deg):
+def _modes_at(base, m, atm, geom, dihedral_deg, with_roll_entry=True):
+    """Lateral modes at each condition for a given dihedral. with_roll_entry=False skips
+    the roll-entry time simulation (the dihedral search needs only the spiral margin)."""
     Ixx, Izz, conds = base
     res = {}
     for name, V, cat, der0, k in conds:
@@ -340,11 +342,11 @@ def _modes_at(base, m, atm, geom, dihedral_deg):
                                    md["dutch_roll_zeta_omega"] / P.dutch_roll_zeta_omega_min) - 1,
                   margin_spiral=(1.0 if md["spiral_stable"] else min(md["spiral_t2"] / t2_req - 1, 1.0)),
                   margin_roll=tau_max / max(md["roll_tau"], 1e-6) - 1)
-        if der.get("Cl_da", 0.0) > 0:
+        if with_roll_entry and der.get("Cl_da", 0.0) > 0:
             re_ = roll_entry(der, m, Ixx, Izz, atm.rho, V, geom.S, geom.b, cat, md["dutch_roll_period"])
             md.update(roll_entry_dbeta_deg=re_["dbeta_deg"], roll_entry_k=re_["k"], roll_entry_aileron=re_["u"],
                       margin_roll_entry=re_["margin"])
-        else:
+        elif with_roll_entry:
             md.update(margin_roll_entry=0.0)
         res[name] = md
     return dict(Ixx=Ixx, Izz=Izz, dihedral_deg=dihedral_deg, cases=res)
@@ -360,21 +362,19 @@ def size_dihedral(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron):
     damping, so no more than needed). Returns (dihedral_deg, modes result)."""
     base = _base(geom, aero, perf, atm, m, items, x_cg, rudder_cf, aileron)
 
-    def worst(g):
-        r = _modes_at(base, m, atm, geom, g)
+    def worst(g, full=False):
+        r = _modes_at(base, m, atm, geom, g, with_roll_entry=full)
         return min(c["margin_spiral"] for c in r["cases"].values()), r
-    w0, r0 = worst(0.0)
-    if w0 >= 0:
-        return 0.0, r0
+    if worst(0.0)[0] >= 0:
+        return 0.0, worst(0.0, True)[1]
     gmax = P.dihedral_max_deg
-    wm, rm = worst(gmax)
-    if wm < 0:
-        return gmax, rm
+    if worst(gmax)[0] < 0:
+        return gmax, worst(gmax, True)[1]
     lo, hi = 0.0, gmax
     for _ in range(16):
         mid = 0.5 * (lo + hi)
         lo, hi = (mid, hi) if worst(mid)[0] < 0 else (lo, mid)
-    return hi, worst(hi)[1]
+    return hi, worst(hi, True)[1]
 
 
 # ------------------------------------------------------------------ fin lower bound
