@@ -12,6 +12,7 @@ The airfoil files are Selig-format coordinates (x/c, y/c) to import into CAD
 and scale to each section's chord.
 """
 import json
+import math
 import os
 import sys
 
@@ -113,6 +114,9 @@ def render(j):
     mm("root TE x", wing["x_te_root"])
     mm("tip LE x", wing["x_le_tip"])
     mm("tip TE x", wing["x_te_tip"])
+    le_setback = float(wing["x_le_tip"]) - float(wing["x_le_root"])
+    mm("LE setback (tip LE aft of root LE)", le_setback)
+    deg("LE sweep (+ = swept back)", math.degrees(math.atan2(le_setback, float(wing["span"]) / 2)))
     mm("mean aerodynamic chord (MAC)", wing["mac"])
     mm("MAC spanwise station y", wing.get("y_mac"))
     mm("MAC LE x", wing.get("x_le_mac"))

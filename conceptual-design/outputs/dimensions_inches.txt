@@ -40,6 +40,8 @@ Takeoff mass 0.947 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   root TE x .....................................      9.559 in
   tip LE x ......................................       3.681 in
   tip TE x ......................................      7.693 in
+  LE setback (tip LE aft of root LE) ............       0.622 in
+  LE sweep (+ = swept back) .....................       1.90 deg
   mean aerodynamic chord (MAC) ..................      5.354 in
   MAC spanwise station y ........................      8.646 in
   MAC LE x ......................................       3.346 in
