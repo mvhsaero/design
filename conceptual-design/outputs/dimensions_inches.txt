@@ -1,0 +1,278 @@
+INCH VERSION of dimensions.txt (lengths in in, areas in in^2; angles, masses, forces unchanged).
+Source: committed design point (freeze-review @ 5823db1) RE-EVALUATED with the current code (--evaluate).
+PRELIMINARY: the full design search is still running and may pick a different design.
+Airfoil .dat files are chord-normalised (no units): scale by the chords below.
+
+AIRCRAFT DIMENSIONS FOR CAD
+Source: conceptual-design/outputs/design_point.json   (generated 2026-12-04 18:47)
+Takeoff mass 0.947 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Molicel P28A (18650)
+
+======================================================================================
+ 1. DATUM AND FRAME
+======================================================================================
+  Origin   : tip of the fuselage nose, on the fuselage centreline
+  Axes     : x aft (toward the tail), y to the right wing, z up
+  z = 0    : fuselage centreline (half way between fuselage top and bottom)
+  Units    : millimetres and degrees. Positions are x/y/z of the point named.
+  DO NOT SCALE - these dimensions govern. Re-generate this file after any design change.
+  Wing and tails are unswept along their quarter-chord (25%) line; chords are
+  measured along x; 'LE' = leading edge, 'TE' = trailing edge.
+
+======================================================================================
+ 2. OVERALL ENVELOPE
+======================================================================================
+  wingspan ......................................      37.531 in
+  overall length (nose to furthest tail TE) .....      21.118 in
+  height on the gear (ground to fin tip) ........      11.272 in
+  ground level (z of the ground) ................     -4.709 in
+
+======================================================================================
+ 3. WING
+======================================================================================
+ -- planform
+  span (tip to tip) .............................      37.531 in
+  root chord ....................................      6.500 in
+  tip chord .....................................      4.016 in
+  taper (tip / root) ............................      0.618
+  area ..........................................     197.30 in^2
+  quarter-chord line x (straight, unswept) ......      4.685 in
+  root LE x .....................................       3.059 in
+  root TE x .....................................      9.559 in
+  tip LE x ......................................       3.681 in
+  tip TE x ......................................      7.693 in
+  mean aerodynamic chord (MAC) ..................      5.354 in
+  MAC spanwise station y ........................      8.646 in
+  MAC LE x ......................................       3.346 in
+ -- mounting
+  root chord line z (on top of the fuselage) ....       1.177 in
+  incidence (root chord vs fuselage axis) .......       7.64 deg  LE up
+  washout (tip twisted LE-down vs root) .........       1.12 deg  linear root->tip
+  dihedral (each panel, from the root) ..........       4.92 deg
+  tip chord line z (dihedral raises the tip) ....       2.791 in
+ -- airfoils
+  root airfoil ..................................     sd7062      airfoils/sd7062.dat
+  tip airfoil ...................................     sd7062      airfoils/sd7062.dat
+  root thickness / chord ........................      0.140
+  (sections loft linearly from root to tip; twist about the quarter-chord line)
+ -- main spar
+  material ...................................... carbon tube
+  tube (off the shelf) .......................... Pultruded carbon tube 6x4x1000
+  outside diameter ..............................        0.236 in
+  wall thickness ................................        0.039 in
+  tube length, EACH panel (2 tubes) .............      16.953 in
+  tube x (both tubes, unswept) ..................      4.831 in
+  right tube root end x,y,z ..................... 4.831 0.000 1.421 in
+  right tube outer end x,y,z .................... 4.831 16.815 2.787 in   mirror y for the left tube
+  tube angle above horizontal (each side) .......       4.65 deg
+  fit inside the section (min clearance/r) ......       1.37      >= 0 fits along the whole tube
+ -- root dihedral joiner
+  type .......................................... bent 6061-T6 tube V sleeve 7.5 OD x 6.0 ID mm
+  outside diameter ..............................        0.295 in
+  inside diameter (0 = solid rod) ...............        0.236 in
+  length (bent at the centreline) ...............      3.937 in
+  engagement in/over each tube ..................       1.969 in
+  included bend (2 x tube angle) ................       9.30 deg
+  ultimate root moment carried ..................       6.94 N m
+  spar centre z at the root .....................       1.421 in
+  spar position x/c at root .....................      0.273      = max-thickness point
+  spar position x/c at tip ......................      0.286
+
+======================================================================================
+ 4. AILERONS AND FLAPS
+======================================================================================
+ -- flaperons
+  inboard edge y ................................       1.323 in
+  outboard edge y ...............................      17.827 in
+  chord fraction (of local chord) ...............       0.25
+  surface chord at inboard edge .................       1.583 in
+  surface chord at outboard edge ................       1.035 in
+  hinge line x at inboard edge ..................      7.846 in
+  hinge line x at outboard edge .................      6.752 in
+  throw (each direction) ........................      10.00 deg
+  no separate flaps
+
+======================================================================================
+ 5. HORIZONTAL TAIL AND ELEVATOR
+======================================================================================
+  span ..........................................      12.303 in
+  root chord ....................................       3.846 in
+  tip chord .....................................       2.307 in
+  area ..........................................      37.851 in^2
+  quarter-chord line x ..........................      17.311 in
+  root LE x .....................................      16.350 in
+  root TE x .....................................      20.193 in
+  tip LE x ......................................      16.732 in
+  tip TE x ......................................      19.039 in
+  chord plane z .................................        0.000 in
+  incidence (vs fuselage axis) ..................       4.16 deg  LE up
+  airfoil .......................................   naca0009      airfoils/naca0009.dat
+ -- elevator
+  chord fraction ................................       0.45
+  span fraction (centred) .......................       0.95
+  hinge line x at root ..........................      18.465 in
+  hinge line x at tip ...........................      18.004 in
+
+======================================================================================
+ 6. FIN AND RUDDER
+======================================================================================
+  height (root to tip) ..........................      6.094 in
+  root chord ....................................      5.079 in
+  tip chord .....................................       2.539 in
+  area ..........................................      23.204 in^2
+  quarter-chord line x ..........................      17.311 in
+  root z (on the tail cone) .....................       0.469 in
+  tip z .........................................      6.563 in
+  root LE x .....................................      16.039 in
+  root TE x .....................................      21.118 in
+  tip LE x ......................................      16.677 in
+  tip TE x ......................................      19.217 in
+  airfoil .......................................   naca0009      airfoils/naca0009.dat
+ -- rudder
+  chord fraction ................................       0.50
+  height fraction (from root) ...................       0.90
+  rudder top z ..................................      5.957 in
+  hinge line x at root ..........................      18.579 in
+  hinge line x at tip ...........................      17.945 in
+
+======================================================================================
+ 7. FUSELAGE
+======================================================================================
+  length ........................................      21.118 in
+  nose fairing length ...........................       1.496 in
+  bay length ....................................      5.291 in
+  bay start x ...................................       1.496 in
+  bay end x .....................................      6.791 in
+  outer width (max) .............................       2.646 in
+  outer height (max) ............................       2.350 in
+  inner bay width ...............................       2.598 in
+  inner bay height ..............................       2.303 in
+  wall thickness ................................        0.024 in
+  tail-end width ................................       0.795 in
+  tail-end height ...............................       0.941 in
+  cross-section ................................. rounded box (superellipse exponent 2.6)
+ -- outer-shape stations (loft through these; centred on z = 0)
+        x in   width in  height in
+    0.000      0.528      0.469
+    0.449      1.850      1.693
+    1.047      2.512      2.256
+    1.496      2.646      2.350
+    6.791      2.646      2.350
+   11.807      1.642      1.646
+   21.118      0.795      0.941
+
+======================================================================================
+ 8. NACELLES, MOTOR MOUNTS AND PROPS
+======================================================================================
+ -- nacelles (one under each wing, mirror at -y)
+  centreline y ..................................      5.307 in
+  thrust-axis z .................................       2.039 in
+  front x (motor mount face) ....................       1.016 in
+  rear x ........................................      5.047 in
+  diameter ......................................       1.378 in
+  length ........................................      4.031 in
+  motor ......................................... Cobra C-2204/40
+ -- props (tractor)
+  model .........................................   APC 6x6E
+  diameter ......................................      6.000 in
+  prop disc x ...................................       0.622 in
+  prop hub y ....................................      5.307 in
+  prop hub z ....................................       2.039 in
+  prop tip to fuselage side .....................       0.984 in
+  prop tip to ground ............................       3.744 in
+
+======================================================================================
+ 9. LANDING GEAR, WHEELS AND BRAKES
+======================================================================================
+ -- main gear (bent 6061-T6 aluminium strap)
+  axle x ........................................      6.701 in
+  wheel centre y (each side, unloaded) ..........      4.256 in
+  track (wheel centre to wheel centre) ..........      8.516 in
+  gear height static (fuselage bottom-ground) ...       3.531 in
+  gear height unloaded (as built) ...............       3.539 in
+  leg root (bend) x,y,z ......................... 6.701 1.323 -1.177 in   fuselage-bottom corner
+  axle (leg end) x,y,z, unloaded ................ 6.701 3.736 -3.587 in   mirror y
+  leg angle from vertical .......................      45.00 deg
+  wheel centre outboard of the leg end ..........       0.520 in
+  leg length (each, bend to axle) ...............       3.413 in
+  strap thickness ...............................        0.126 in
+  strap width ...................................       0.787 in
+  static sag (1 g, aft CG) ......................        0.008 in
+  design sink rate ..............................       1.49 m/s  14 CFR 23.473(d) / idle approach
+  landing deflection (from unloaded) ............       0.504 in
+  stroke beyond static / room ...................       0.484 in   room 1.996 in to the lowest non-wheel part
+  landing load factor (mains) ...................       18.3 g
+  tip-back, static attitude .....................      15.00 deg
+  turf: grass height / wheel sinkage ............       1.969 in   sinkage 0.028 in
+  gear height set by ............................ prop tip at 2.1 deg
+  main wheels ................................... Du-Bro 225SL
+  main wheel diameter ...........................       2.252 in
+  main wheel width ..............................       0.728 in
+  main axle diameter ............................          - mm   check the wheel
+  nose axle diameter ............................        0.118 in
+ -- nose gear (steerable, printed PETG nose leg 0.315 in + fork)
+  axle x ........................................       1.197 in
+  strut length (axle to top of mount) ...........       3.917 in
+  fuselage bottom to ground at the nose .........       3.736 in
+  mount depth inside the fuselage ...............       1.181 in
+  printed leg diameter (PETG, print lying flat) ..        0.315 in
+  round leg length (fork bridge to mount top) ...       2.563 in
+  fork tine length (axle to bridge) .............       1.197 in
+  fork bridge length (across the tyre) ..........       1.161 in
+  extra strut length for nose-up stance .........        0.201 in
+  ground stance (nose up) .......................       2.10 deg
+  nose wheel .................................... Du-Bro 200SL
+  nose wheel diameter ...........................       2.000 in
+  nose wheel width ..............................       0.689 in
+ -- brakes
+  brakes (main wheels) .......................... Du-Bro E/Z Brake
+  actuator ...................................... micro servo (one for both brakes)
+  note: takeoff technique: stance; main gear 15 deg tip-back behind the aft CG in the static (sagged, stance) attitude; legs drawn UNLOADED - they sag 0.008 in to the gear height
+
+======================================================================================
+ 10. INTERNAL LAYOUT AND BALANCE
+======================================================================================
+ -- battery
+  pack .......................................... 3S1P Molicel P28A (18650)
+  box l x w x h 2.567 x 2.185 x 0.728 in, 166 g
+  battery tray travel (each way) ................       0.394 in
+ -- components (l x w x h, mass each)
+  1 x Raspberry Pi 5 board                            3.346 x 2.205 x 0.669 in   46.0 g  bay
+  1 x Raspberry Pi 5 Active Cooler                    3.346 x 2.205 x 0.394 in   29.0 g  bay
+  1 x Raspberry Pi Camera Module 3                    0.984 x 0.945 x 0.453 in    4.0 g  bay
+  1 x Matek H743-WING V3 flight controller            2.126 x 1.417 x 0.512 in   30.0 g  bay
+  1 x Matek M10Q-5883 GPS + compass                   0.787 x 0.787 x 0.488 in    8.0 g  outside bay
+  1 x Matek ASPD-4525 airspeed + pitot                1.181 x 0.787 x 0.394 in   10.0 g  bay
+  1 x ExpressLRS receiver                              0.787 x 0.512 x 0.157 in    2.0 g  bay
+  1 x SiK 915 MHz telemetry radio (100 mW)            2.165 x 1.102 x 0.433 in   25.0 g  bay
+  1 x 5 V / 5 A UBEC for Pi 5                         1.575 x 0.787 x 0.394 in   10.0 g  bay
+  5 x Micro servo (12 g class)                        0.906 x 0.472 x 0.984 in   12.0 g  outside bay
+  1 x Signal wiring harness + connectors                           (no box)   15.0 g  outside bay
+  1 x Hinges / horns / pushrods / fasteners                        (no box)   25.0 g  outside bay
+  note: CG budget assumes the bay contents' centroid at the bay centre; the battery slides +/- battery_slide to trim
+ -- CENTRE OF GRAVITY - BALANCE HERE
+  forward CG limit x ............................      4.894 in
+  target (nominal) CG x .........................      5.071 in
+  aft CG limit x ................................      5.252 in
+  CG band width .................................        0.358 in
+  neutral point x (never balance behind this) ...      5.520 in
+  note: balance the finished aircraft so the CG falls in this range (slide the battery)
+
+======================================================================================
+ 11. CONTROL THROWS AND SERVOS
+======================================================================================
+  surface          direction              throw deg  notes
+  flaperons        up / down (each)           10.00  differential not assumed
+  elevator         trailing edge up           23.09  needed
+  elevator         servo throw (each way)     25.00  design max
+  rudder           left / right (needed)      18.68  engine-out / crosswind
+  rudder           servo throw (each way)     25.00  design max
+ -- servos
+  2 x ailerons         wing, at the aileron inboard end
+  1 x elevator         fuselage bay
+  1 x rudder           fuselage bay
+  1 x nose steering    fuselage bay
+  1 x wheel brakes     fuselage bay (cables to both main wheels)
+
+Airfoil coordinate files (Selig format, x/c y/c; scale to the local chord):
+  outputs/airfoils/sd7062.dat
+  outputs/airfoils/naca0009.dat
