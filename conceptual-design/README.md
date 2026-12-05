@@ -32,7 +32,7 @@ We use a drag polar and lift curve *(google what they are; I'm too lazy to expla
 
 ### Weight
 
-Historical weight regressions (like Raymer's) are fit to full-size aircraft, so they don't work well for a ~1 m 3D-printed RC twin (the current design spans about 0.95 m; 1.5 m is the span limit). Instead, we build the weight up from the bottom: datasheet masses for every part, structure from material density × area, and the wing spar and landing gear sized from their loads. A 10% growth allowance on everything except the battery covers glue, paint, and connectors.
+Historical weight regressions (like Raymer's) are fit to full-size aircraft, so they don't work well for a ~1 m 3D-printed RC twin (the current design spans about 0.91 m; 1.5 m is the span limit). Instead, we build the weight up from the bottom: datasheet masses for every part, structure from material density × area, and the wing spar and landing gear sized from their loads. A 10% growth allowance on everything except the battery covers glue, paint, and connectors.
 
 #### Variables
 1) Component datasheet masses (`data/*.csv`)
