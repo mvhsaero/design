@@ -3,10 +3,10 @@ CAD hand-off: every dimension of the aircraft, in millimetres and degrees,
 grouped by part, for the people modelling it in CAD.
 
     .venv/bin/python conceptual-design/print_dimensions.py            (prints)
-    .venv/bin/python conceptual-design/print_dimensions.py -o out.txt  (also saves)
+    .venv/bin/python conceptual-design/print_dimensions.py -o out.txt  (also saves, plus out_inches.txt)
 
 Reads outputs/design_point.json (written by conceptual.py), which also calls
-    print_dimensions.write(json_path, out_path)      -> outputs/dimensions.txt
+    print_dimensions.write(json_path, out_path, inch_path) -> outputs/dimensions.txt (+ dimensions_inches.txt)
     print_dimensions.write_airfoils(json_path, dir)  -> outputs/airfoils/<name>.dat
 The airfoil files are Selig-format coordinates (x/c, y/c) to import into CAD
 and scale to each section's chord.
@@ -14,6 +14,7 @@ and scale to each section's chord.
 import json
 import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,8 +23,19 @@ AIRFOIL_DIR = os.path.join(HERE, "outputs", "airfoils")
 W = 86
 
 
+# length units: "mm" (governing file) or "in" (convenience copy, converted from the same exact values)
+_UNITS = {"mm": dict(scale=1000.0, fmt=".1f", name="mm", a_scale=1e4, a_fmt=".1f", a_name="cm^2"),
+          "in": dict(scale=1 / 0.0254, fmt=".3f", name="in", a_scale=1 / 0.0254 ** 2, a_fmt=".2f", a_name="in^2")}
+_U = _UNITS["mm"]
+
+
 def _mm(v):
-    return "-" if v is None else f"{float(v) * 1000:.1f}"
+    """A length in metres, in the current output unit."""
+    return "-" if v is None else format(float(v) * _U["scale"], _U["fmt"])
+
+
+def _area(v):
+    return "-" if v is None else format(float(v) * _U["a_scale"], _U["a_fmt"])
 
 
 def _deg(v):
@@ -39,7 +51,10 @@ def _airfoils(sel):
     return names
 
 
-def render(j):
+def render(j, units="mm"):
+    global _U
+    _U = _UNITS[units]
+    LEN = _U["name"]
     L = []
     w = L.append
     lay = j["layout"]
@@ -59,7 +74,7 @@ def render(j):
         w(f"  {label} {dots} {value:>10s} {unit:4s} {note}".rstrip())
 
     def mm(label, v, note=""):
-        row(label, _mm(v), "mm", note)
+        row(label, _mm(v), LEN, note)
 
     def deg(label, v, note=""):
         row(label, _deg(v), "deg", note)
@@ -86,7 +101,11 @@ def render(j):
     w("  Origin   : tip of the fuselage nose, on the fuselage centreline")
     w("  Axes     : x aft (toward the tail), y to the right wing, z up")
     w("  z = 0    : fuselage centreline (half way between fuselage top and bottom)")
-    w("  Units    : millimetres and degrees. Positions are x/y/z of the point named.")
+    if LEN == "mm":
+        w("  Units    : millimetres and degrees. Positions are x/y/z of the point named.")
+    else:
+        w("  Units    : inches and degrees (angles, masses and forces as in the mm file). Positions are x/y/z.")
+        w("             Convenience copy of dimensions.txt - the millimetre file governs.")
     w("  DO NOT SCALE - these dimensions govern. Re-generate this file after any design change.")
     w("  Wing and tails are unswept along their quarter-chord (25%) line; chords are")
     w("  measured along x; 'LE' = leading edge, 'TE' = trailing edge.")
@@ -108,12 +127,16 @@ def render(j):
     mm("root chord", wing["c_root"])
     mm("tip chord", wing["c_tip"])
     row("taper (tip / root)", f"{float(wing['taper']):.3f}")
-    row("area", f"{float(wing['area']) * 1e4:.1f}", "cm^2")
+    row("area", _area(wing["area"]), _U["a_name"])
     mm("quarter-chord line x (straight, unswept)", wing["x_quarter_chord"])
     mm("root LE x", wing["x_le_root"])
     mm("root TE x", wing["x_te_root"])
     mm("tip LE x", wing["x_le_tip"])
     mm("tip TE x", wing["x_te_tip"])
+    mm("root chord y (on the centreline)", 0.0)
+    mm("tip chord y (plan view; mirror for left)", float(wing["span"]) / 2)
+    mm("panel length along the dihedral (root-tip)",
+       float(wing["span"]) / 2 / math.cos(math.radians(float(wing.get("dihedral_deg", 0.0)))))
     le_setback = float(wing["x_le_tip"]) - float(wing["x_le_root"])
     mm("LE setback (tip LE aft of root LE)", le_setback)
     deg("LE sweep (+ = swept back)", math.degrees(math.atan2(le_setback, float(wing["span"]) / 2)))
@@ -142,8 +165,8 @@ def render(j):
         if spar.get("tube_root"):
             mm("tube length, EACH panel (2 tubes)", spar.get("tube_length_each"))
             mm("tube x (both tubes, unswept)", spar["x"])
-            row("right tube root end x,y,z", " ".join(_mm(v) for v in spar["tube_root"]), "mm")
-            row("right tube outer end x,y,z", " ".join(_mm(v) for v in spar["tube_end"]), "mm",
+            row("right tube root end x,y,z", " ".join(_mm(v) for v in spar["tube_root"]), LEN)
+            row("right tube outer end x,y,z", " ".join(_mm(v) for v in spar["tube_end"]), LEN,
                 "mirror y for the left tube")
             deg("tube angle above horizontal (each side)", spar.get("tube_angle_deg"))
             row("fit inside the section (min clearance/r)", f"{float(spar.get('fit_margin', 0)):.2f}", "",
@@ -195,12 +218,14 @@ def render(j):
     mm("span", ht["span"])
     mm("root chord", ht["c_root"])
     mm("tip chord", ht["c_tip"])
-    row("area", f"{float(ht['area']) * 1e4:.1f}", "cm^2")
+    row("area", _area(ht["area"]), _U["a_name"])
     mm("quarter-chord line x", ht["x_quarter_chord"])
     mm("root LE x", ht["x_le_root"])
     mm("root TE x", ht["x_te_root"])
     mm("tip LE x", ht["x_le_tip"])
     mm("tip TE x", ht["x_te_tip"])
+    mm("root chord y (on the centreline)", 0.0)
+    mm("tip chord y (mirror for left)", float(ht["span"]) / 2)
     mm("chord plane z", ht.get("z", 0.0))
     deg("incidence (vs fuselage axis)", ht.get("incidence_deg"), "LE up")
     txt("airfoil", ht.get("airfoil"), dat(ht.get("airfoil")))
@@ -210,6 +235,7 @@ def render(j):
         row("span fraction (centred)", f"{float(el['span_fraction']):.2f}")
         mm("hinge line x at root", el["hinge_x_root"])
         mm("hinge line x at tip", el["hinge_x_tip"])
+        mm("elevator outboard edge y (mirror for left)", float(el["span_fraction"]) * float(ht["span"]) / 2)
 
     # 6 ------------------------------------------------------------------
     head("6. FIN AND RUDDER")
@@ -218,7 +244,7 @@ def render(j):
     mm("height (root to tip)", h_fin)
     mm("root chord", vt["c_root"])
     mm("tip chord", vt["c_tip"])
-    row("area", f"{float(vt['area']) * 1e4:.1f}", "cm^2")
+    row("area", _area(vt["area"]), _U["a_name"])
     mm("quarter-chord line x", vt["x_quarter_chord"])
     mm("root z (on the tail cone)", z0)
     mm("tip z", z0 + h_fin)
@@ -226,6 +252,7 @@ def render(j):
     mm("root TE x", vt["x_te_root"])
     mm("tip LE x", vt["x_le_tip"])
     mm("tip TE x", vt["x_te_tip"])
+    mm("root and tip y (on the centreline)", 0.0)
     txt("airfoil", vt.get("airfoil"), dat(vt.get("airfoil")))
     if ru:
         sub("rudder")
@@ -252,7 +279,7 @@ def render(j):
     txt("cross-section", fus.get("section_shape", "rounded box"))
     if fus.get("stations"):
         sub("outer-shape stations (loft through these; centred on z = 0)")
-        w(f"  {'x mm':>10s} {'width mm':>10s} {'height mm':>10s}")
+        w(f"  {'x ' + LEN:>10s} {'width ' + LEN:>10s} {'height ' + LEN:>10s}")
         for x, wd, hh in fus["stations"]:
             w(f"  {_mm(x):>10s} {_mm(wd):>10s} {_mm(hh):>10s}")
 
@@ -285,8 +312,8 @@ def render(j):
     mm("gear height static (fuselage bottom-ground)", gear.get("gear_height"))
     if gear.get("gear_height_free") is not None:
         mm("gear height unloaded (as built)", gear.get("gear_height_free"))
-        row("leg root (bend) x,y,z", " ".join(_mm(v) for v in gear["leg_root"]), "mm", "fuselage-bottom corner")
-        row("axle (leg end) x,y,z, unloaded", " ".join(_mm(v) for v in gear["axle_free"]), "mm", "mirror y")
+        row("leg root (bend) x,y,z", " ".join(_mm(v) for v in gear["leg_root"]), LEN, "fuselage-bottom corner")
+        row("axle (leg end) x,y,z, unloaded", " ".join(_mm(v) for v in gear["axle_free"]), LEN, "mirror y")
         deg("leg angle from vertical", gear.get("main_leg_angle_deg"))
         mm("wheel centre outboard of the leg end", gear.get("axle_offset"))
     mm("leg length (each, bend to axle)", gear.get("main_leg_length"))
@@ -297,10 +324,10 @@ def render(j):
         row("design sink rate", f"{float(gear['design_sink_rate']):.2f}", "m/s", "14 CFR 23.473(d) / idle approach")
         mm("landing deflection (from unloaded)", gear.get("landing_deflection"))
         mm("stroke beyond static / room", gear.get("landing_stroke"),
-           f"room {_mm(gear.get('stroke_room'))} mm to the lowest non-wheel part")
+           f"room {_mm(gear.get('stroke_room'))} {LEN} to the lowest non-wheel part")
         row("landing load factor (mains)", f"{float(gear['landing_load_factor']):.1f}", "g")
         deg("tip-back, static attitude", gear.get("tipback_static_deg"))
-        mm("turf: grass height / wheel sinkage", gear.get("grass_height"), f"sinkage {_mm(gear.get('wheel_sinkage'))} mm")
+        mm("turf: grass height / wheel sinkage", gear.get("grass_height"), f"sinkage {_mm(gear.get('wheel_sinkage'))} {LEN}")
         txt("gear height set by", gear.get("gear_height_binding"))
     txt("main wheels", gear.get("main_wheel_model"))
     mm("main wheel diameter", gear["main_wheel_d"])
@@ -311,7 +338,7 @@ def render(j):
             v = float(v)
         except (TypeError, ValueError):
             v = float("nan")
-        row(lbl, "-" if v != v else f"{v:.1f}", "mm", "" if v == v else "check the wheel")
+        row(lbl, "-" if v != v else _mm(v / 1000), LEN, "" if v == v else "check the wheel")
     sub("nose gear (steerable" + (", " + gear["nose_gear_model"] if gear.get("nose_gear_model") else " music wire")
         + ")")
     mm("axle x", gear["x_nose"])
@@ -344,13 +371,13 @@ def render(j):
     if b:
         sub("battery")
         txt("pack", b.get("name"))
-        w(f"  box l x w x h {_mm(b['l'])} x {_mm(b['w'])} x {_mm(b['h'])} mm, {float(b['mass']) * 1000:.0f} g")
+        w(f"  box l x w x h {_mm(b['l'])} x {_mm(b['w'])} x {_mm(b['h'])} {LEN}, {float(b['mass']) * 1000:.0f} g")
         mm("battery tray travel (each way)", cg.get("battery_slide"))
     if bay.get("components"):
         sub("components (l x w x h, mass each)")
         for c in bay["components"]:
             where = "bay" if c.get("in_fuselage") else "outside bay"
-            dims = (f"{_mm(c['l'])} x {_mm(c['w'])} x {_mm(c['h'])} mm"
+            dims = (f"{_mm(c['l'])} x {_mm(c['w'])} x {_mm(c['h'])} {LEN}"
                     if float(c.get("l") or 0) > 0 else "(no box)")
             w(f"  {c['qty']} x {c['name'][:42]:42s} {dims:>26s} {float(c['mass_each']) * 1000:6.1f} g  {where}")
     if bay.get("note"):
@@ -391,7 +418,13 @@ def render(j):
     w("Airfoil coordinate files (Selig format, x/c y/c; scale to the local chord):")
     for n in _airfoils(sel):
         w(f"  outputs/{dat(n)}")
-    return "\n".join(L)
+    text = "\n".join(L)
+    if LEN != "mm":
+        text = re.sub(r"(-?\d+\.\d+) mm\b", lambda m: f"{float(m.group(1)) / 1000 * _U['scale']:{_U['fmt']}} {LEN}", text)
+        text = ("INCH VERSION of dimensions.txt (lengths in in, areas in in^2; angles, masses, forces unchanged).\n"
+                "Generated from the same design point by print_dimensions.py; the millimetre file governs.\n"
+                "Airfoil .dat files are chord-normalised (no units): scale by the chords below.\n\n" + text)
+    return text
 
 
 def write_airfoils(json_path=DEFAULT, out_dir=None):
@@ -413,18 +446,24 @@ def write_airfoils(json_path=DEFAULT, out_dir=None):
     return paths
 
 
-def write(json_path=DEFAULT, out_path=None):
+def write(json_path=DEFAULT, out_path=None, inch_path=None):
+    """dimensions.txt (mm, governs); with inch_path also the inch copy from the same values."""
     with open(json_path) as f:
-        text = render(json.load(f))
+        j = json.load(f)
+    text = render(j)
     if out_path:
         with open(out_path, "w") as f:
             f.write(text + "\n")
+    if inch_path:
+        with open(inch_path, "w") as f:
+            f.write(render(j, "in") + "\n")
     return text
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     out = args[args.index("-o") + 1] if "-o" in args else None
-    print(write(DEFAULT, out))
+    inch = os.path.splitext(out)[0] + "_inches.txt" if out else None
+    print(write(DEFAULT, out, inch))
     for p in write_airfoils(DEFAULT):
         print("wrote", os.path.relpath(p))

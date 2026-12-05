@@ -1158,14 +1158,14 @@ def _main(args, out):
     import print_parts
     import print_performance
     print_design.write(jp, os.path.join(out, "design_parameters.txt"))
-    print_dimensions.write(jp, os.path.join(out, "dimensions.txt"))
+    print_dimensions.write(jp, os.path.join(out, "dimensions.txt"), os.path.join(out, "dimensions_inches.txt"))
     import glob
     for old in glob.glob(os.path.join(out, "airfoils", "*.dat")):     # only the current design's sections
         os.remove(old)
     print_dimensions.write_airfoils(jp, os.path.join(out, "airfoils"))
     print_parts.write(jp, os.path.join(out, "parts_list.txt"), os.path.join(out, "parts_list.csv"))
     print_performance.write(jp, os.path.join(out, "performance.txt"))
-    print(f" wrote {_rel(out)}/design_point.json, design_parameters.txt, dimensions.txt, "
+    print(f" wrote {_rel(out)}/design_point.json, design_parameters.txt, dimensions.txt (+ _inches), "
           f"parts_list.txt/.csv, performance.txt, airfoils/*.dat, constraint_diagram.png")
     if not best.feasible:
         print(f"[!] the design point is INFEASIBLE - misses {', '.join(missed(best))} (exit status 1)")

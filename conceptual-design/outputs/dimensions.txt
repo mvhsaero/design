@@ -35,6 +35,9 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   root TE x .....................................      255.7 mm
   tip LE x ......................................       97.8 mm
   tip TE x ......................................      208.9 mm
+  root chord y (on the centreline) ..............        0.0 mm
+  tip chord y (plan view; mirror for left) ......      456.1 mm
+  panel length along the dihedral (root-tip) ....      456.9 mm
   LE setback (tip LE aft of root LE) ............       15.6 mm
   LE sweep (+ = swept back) .....................       1.96 deg
   mean aerodynamic chord (MAC) ..................      144.7 mm
@@ -100,6 +103,8 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   root TE x .....................................      583.0 mm
   tip LE x ......................................      499.2 mm
   tip TE x ......................................      555.1 mm
+  root chord y (on the centreline) ..............        0.0 mm
+  tip chord y (mirror for left) .................      149.0 mm
   chord plane z .................................        0.0 mm
   incidence (vs fuselage axis) ..................       4.75 deg  LE up
   airfoil .......................................   naca0009      airfoils/naca0009.dat
@@ -108,6 +113,7 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   span fraction (centred) .......................       0.95
   hinge line x at root ..........................      541.1 mm
   hinge line x at tip ...........................      530.0 mm
+  elevator outboard edge y (mirror for left) ....      141.5 mm
 
 ======================================================================================
  6. FIN AND RUDDER
@@ -123,6 +129,7 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   root TE x .....................................      596.4 mm
   tip LE x ......................................      499.3 mm
   tip TE x ......................................      554.8 mm
+  root and tip y (on the centreline) ............        0.0 mm
   airfoil .......................................   naca0009      airfoils/naca0009.dat
  -- rudder
   chord fraction ................................       0.45
