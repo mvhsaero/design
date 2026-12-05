@@ -1,6 +1,6 @@
 PARTS LIST (bill of materials)
-Source: conceptual-design/outputs/design_point.json   (generated 2026-11-25 00:29)
-Design takeoff mass 0.936 kg   Cobra C-2204/40 + APC 6x6E   3S1P Molicel P28A (18650)
+Source: conceptual-design/outputs/design_point.json   (generated 2026-12-05 03:21)
+Design takeoff mass 0.950 kg   Cobra C-2204/40 + APC 6x6E   3S1P Molicel P28A (18650)
 Masses: datasheet where tagged DATASHEET, otherwise estimates to WEIGH. No prices (catalogs carry none).
 Sizes of stock (spar, strap, wire) are the computed minimums; dimensions for CAD: outputs/dimensions.txt
 
@@ -13,7 +13,7 @@ Sizes of stock (spar, strap, wire) are the computed minimums; dimensions for CAD
     2  prop adapter + spinner                                 6.0     12.0  to fit the motor shaft
     2  Hobbywing Skywalker 20A V2                            19.0     38.0  20 A continuous
     1  3S1P Molicel P28A (18650)                            165.9    165.9  3S1P Li-ion, 30.2 Wh, 65 x 56 x 18 mm
-    1  power wire 16 AWG silicone                            14.1     14.1  0.94 m total (2 conductors per motor, fuselage to nacelle + 0.10 m)
+    1  power wire 16 AWG silicone                            14.1     14.1  0.94 m total (2 conductors per motor, nacelle -> wing root -> bay + slack)
 
 ====================================================================================================
  AVIONICS + SERVOS   (264.0 g)
@@ -33,49 +33,51 @@ Sizes of stock (spar, strap, wire) are the computed minimums; dimensions for CAD
     1  Hinges / horns / pushrods / fasteners                 25.0     25.0  
 
 ====================================================================================================
- LANDING GEAR   (80.1 g)
+ LANDING GEAR   (116.8 g)
 ====================================================================================================
   qty  item                                                each g  total g  spec
-    2  Du-Bro 300SL (main)                                   16.8     33.6  76.2 x 23.0 mm
-    1  Du-Bro 250SL (nose)                                   11.5     11.5  63.5 x 19.8 mm
+    2  Du-Bro 225SL (main)                                   10.0     20.0  57.2 x 18.5 mm
+    1  Du-Bro 200SL (nose)                                    6.3      6.3  50.8 x 17.5 mm
     2  Du-Bro E/Z Brake                                       8.0     16.0  fits wheels 57-89 mm
     1  brake actuator: micro servo (one for both brakes)     12.0     12.0  drives both brake cables
     1  brake cable / pushrod                                  3.0      3.0  
+    1  main gear strap, 6061-T6 aluminum                     43.5     43.5  3.25 mm thick (minimum - use the next stock size up) x 20 mm x 248 mm, bent to 45 deg legs
+    1  main gear hardware (2 axle bolts + nuts, 4 collars    12.0     12.0  axle size: check the wheel
     1  nose gear hardware (axle bolt, 4 x M3 bolts + nuts     4.0      4.0  
 
 ====================================================================================================
- PRINTED PARTS (PETG)   (41.2 g)
+ PRINTED PARTS (PETG)   (14.0 g)
 ====================================================================================================
   qty  item                                                each g  total g  spec
-    1  main landing gear (one piece, legs at 45 deg)         22.6     22.6  3.24 mm thick x 20 mm wide x 275 mm developed length; print FLAT so the layers run along the legs
-    1  nose leg + wheel fork (one piece)                     12.6     12.6  8.0 mm round leg x 124 mm, fork 8 x 4 mm for the 64 mm wheel; print lying flat
+    1  nose leg + wheel fork (one piece)                      8.0      8.0  8.0 mm round leg x 68 mm, fork 8 x 4 mm for the 51 mm wheel; print lying flat
     1  nose gear mounting/bearing blocks + steering arm       6.0      6.0  
 
 ====================================================================================================
- OFF-THE-SHELF STRUCTURE   (20.2 g)
+ OFF-THE-SHELF STRUCTURE   (23.8 g)
 ====================================================================================================
   qty  item                                                each g  total g  spec
-    1  Pultruded carbon tube 6x4x1000                        20.2     20.2  cut to 858 mm (main spar)
+    1  Pultruded carbon tube 6x4x1000                        19.3     19.3  cut into 2 x 411 mm (one spar tube per wing panel, joined at the root by the dihedral joiner)
+    1  spar root dihedral joiner (aluminum sleeve)            4.4      4.4  bent 6061-T6 tube V sleeve 7.5 OD x 6.0 ID mm, 100 mm long, bent 6.2 deg at the centre, 50 mm into/over each tube
 
 ====================================================================================================
- PRINTED PARTS (LW-PLA FILAMENT MASS)   (169.9 g)
+ PRINTED PARTS (LW-PLA FILAMENT MASS)   (169.2 g)
 ====================================================================================================
   qty  item                                                each g  total g  spec
-    1  wing (both halves)                                    88.8     88.8  0.45 mm single-wall skin + internal web, sd7062, 953 mm span
-    1  fuselage shell + frames                               37.0     37.0  
-    1  horizontal tail                                       12.5     12.5  
-    1  fin                                                    9.8      9.8  
-    2  nacelles                                               2.9      5.8  
+    1  wing (both halves)                                    90.6     90.6  0.45 mm single-wall skin + internal web, sd7062, 912 mm span
+    1  fuselage shell + frames                               36.5     36.5  
+    1  horizontal tail                                       14.2     14.2  
+    1  fin                                                    7.1      7.1  
+    2  nacelles                                               2.4      4.9  
     2  motor mounts                                           8.0     16.0  
 
 ====================================================================================================
- ALLOWANCE   (70.0 g)
+ ALLOWANCE   (71.2 g)
 ====================================================================================================
   qty  item                                                each g  total g  spec
-    1  glue, paint, connectors, build variation              70.0     70.0  10% of everything except the battery
+    1  glue, paint, connectors, build variation              71.2     71.2  10% of everything except the battery
 
 ====================================================================================================
-  TOTAL 935.9 g   (design takeoff mass 936.0 g, difference -0.1 g)
+  TOTAL 949.7 g   (design takeoff mass 949.7 g, difference -0.0 g)
 
  Sources (full text in the CSV):
   - DATASHEET: gravesrc.com/indc-2204-40-cobra-c-2204-40-brushless-motor-kv-1570 (spec table; Kv from product title)
@@ -92,12 +94,14 @@ Sizes of stock (spar, strap, wire) are the computed minimums; dimensions for CAD
   - ESTIMATE: ESTIMATE
   - ESTIMATE: ESTIMATE (efficiency in parameters.eta_bec)
   - ESTIMATE: 2 aileron + elevator + rudder + nose steering; ESTIMATE - size from hinge moments in preliminary design
-  - DATASHEET: Du-Bro 3 in Super Lite treaded EVA (300SL): 76.2 x 23.0 mm, 4 mm axle (motionrc.com DUB300SL); 16.8 g/wheel (frontlinehobbies.com.au listing). WEIGH
-  - DATASHEET: Du-Bro 2-1/2 in Super Lite treaded EVA (250SL): 63.5 x 19.8 mm, 4 mm axle (motionrc.com DUB250SL); 11.5 g/wheel (frontlinehobbies.com.au DBR250SL). WEIGH
+  - ESTIMATE: Du-Bro 2-1/4 in Super Lite (225SL): 10 g/wheel (frontlinehobbies.com.au listing); width ESTIMATE. WEIGH + measure width
+  - DATASHEET: Du-Bro 2 in Super Lite treaded EVA (2-pack 200SL): 50.8 x 17.5 mm, 3 mm axle (motionrc.com DUB200SL); 6.3 g/wheel (frontlinehobbies.com.au listing). WEIGH
   - ESTIMATE: dubro.com E/Z Brake System: cable-pulled mechanical brake, 8 g per assembly, fits Du-Bro wheels 57-89 mm (verify the exact wheel model); servo = same 12 g class as data/components.csv; cable/pushrod mass ESTIMATE. WEIGH
   - ESTIMATE: same 12 g servo class as the other servos
-  - DATASHEET (PETG strength/density); thickness sized from the landing load
-  - DATASHEET (PETG); leg sized from the nose load, min diameter is a design choice
+  - DATASHEET material; thickness sized from the landing energy
+  - ESTIMATE (main_gear_hardware_mass_kg; WEIGH)
+  - DATASHEET (PETG); leg sized from the 14 CFR 23.499 nose loads, min diameter is a design choice
   - DATASHEET: easycomposites.co.uk 6mm (4mm) pultruded carbon fibre tube ~23.5 g/m (other listings 20-25 g: buzzardmodels.com 24.7 g, vortex-rc.com 24 g). WEIGH
+  - DATASHEET material; sized for the ultimate root bending moment
   - ESTIMATE (LW-PLA density; WEIGH)
   - DESIGN CHOICE (weight_growth_allowance)

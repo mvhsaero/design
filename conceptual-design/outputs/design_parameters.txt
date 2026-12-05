@@ -1,37 +1,36 @@
-CONCEPTUAL DESIGN PARAMETERS   (generated 2026-11-25 00:29)
+CONCEPTUAL DESIGN PARAMETERS   (generated 2026-12-05 03:21)
 Source: conceptual-design/outputs/design_point.json
 
 ======================================================================================
  1. SUMMARY
 ======================================================================================
-  takeoff mass                                            0.936 kg       
-  objective = mass + w x V_stall                        1.20568 kg       w = 30.0 g per m/s
-  stall speed (landing config, trimmed)                   8.989 m/s      
-  wing loading W/S                                        72.11 N/m^2    
-  installed shaft power / weight (capped)                 5.171 W/N      
-  throttle cap (max ESC duty)                            0.6513 -        set on both motor outputs in the FC
+  VERDICT: FEASIBLE - meets every constraint
+  takeoff mass                                           0.9497 kg       
+  objective = mass + w x V_stall                        1.21398 kg       w = 30.0 g per m/s
+  stall speed (landing config, trimmed)                  8.8088 m/s      
+  wing loading W/S                                        71.71 N/m^2    
+  installed shaft power / weight (capped)                12.554 W/N      
+  throttle cap (max ESC duty)                            0.9579 -        set on both motor outputs in the FC
 
 ======================================================================================
  2. DESIGN VARIABLES
 ======================================================================================
  -- chosen by the optimizer (SLSQP)
-  S_m2                                                  0.12729          bounds [0.04, 0.6]
-  AR                                                    7.13987          bounds [4.0, 20.0]
-  tail_arm_over_mac                                     2.35814          bounds [1.8, 5.0]
-  washout_deg                                           1.12276          bounds [0.0, 6.0]
-  taper                                                 0.61776          bounds [0.35, 1.0]
+  S_m2                                                  0.12988          bounds [0.04, 0.6]
+  AR                                                    6.40676          bounds [4.0, 20.0]
+  tail_arm_over_mac                                     2.67972          bounds [1.8, 5.0]
  -- sized inside the convergence loop
-  throttle cap                                           0.6513 -        smallest meeting takeoff + climb target x margin
-  fin area                                               0.0153 m^2      max(tail-volume, coupled engine-out trim)
-  stabilizer area                                       0.01953 m^2      scissor plot: stability at aft CG, elevator at forward CG
-  wing station x_qc (CG mid-band)                      0.121579 m        
+  throttle cap                                           0.9579 -        smallest meeting takeoff + climb target x margin
+  fin area                                              0.01107 m^2      max(tail-volume, coupled engine-out trim)
+  stabilizer area                                       0.02219 m^2      scissor plot: stability at aft CG, elevator at forward CG
+  wing station x_qc (CG mid-band)                      0.125542 m        
   battery (snapped to a real pack)             3S1P Molicel P28A (18650)          
   spar OD / wall                                    6.00 / 1.00 mm       
  -- discrete choices (searched over the catalogs)
   wing_airfoil                                           sd7062          
   wing_tip_airfoil                                       sd7062          
-  wing_washout_deg                                        1.123          
-  wing_taper                                             0.6178          
+  wing_washout_deg                                            2          
+  wing_taper                                             0.6402          
   control_config                                      flaperons          
   tail_airfoil                                         naca0009          
   wing_construction                               printed_lwpla          
@@ -39,6 +38,12 @@ Source: conceptual-design/outputs/design_point.json
   prop                                                 APC 6x6E          
   esc                                          Hobbywing Skywalker 20A V2          
   battery                                      3S1P Molicel P28A (18650)          
+ -- discrete control-surface picks (held fixed during the continuous optimization)
+  ctrl.aileron_cf                                          0.25          
+  ctrl.flap_deg                                              14          
+  tail.elevator_cf                                         0.45          
+  tail.technique                                         stance          
+  rudder_cf                                                0.45          
 
 ======================================================================================
  3. SELECTED PARTS (datasheet values)
@@ -80,50 +85,50 @@ Source: conceptual-design/outputs/design_point.json
  4. GEOMETRY
 ======================================================================================
  -- main wing
-  area (S)                                              0.12729 m^2      
-  span (fin: height) (b)                                0.95333 m        
-  taper ratio (taper)                                   0.61776 -        
-  root chord (c_root)                                   0.16507 m        
-  tip chord (c_tip)                                     0.10197 m        
-  mean aerodynamic chord (mac)                          0.13601 m        
+  area (S)                                              0.12988 m^2      
+  span (fin: height) (b)                                0.91221 m        
+  taper ratio (taper)                                    0.6402 -        
+  root chord (c_root)                                   0.17362 m        
+  tip chord (c_tip)                                     0.11115 m        
+  mean aerodynamic chord (mac)                          0.14467 m        
   thickness/chord (t_c)                                 0.13977 -        
-  wetted area (S_wet)                                    0.2609 m^2      
-  aspect ratio                                           7.1399 -        
+  wetted area (S_wet)                                   0.26622 m^2      
+  aspect ratio                                          6.40689 -        
  -- horizontal tail
-  area (S)                                              0.01953 m^2      
-  span (fin: height) (b)                                0.27947 m        
+  area (S)                                              0.02219 m^2      
+  span (fin: height) (b)                                0.29794 m        
   taper ratio (taper)                                       0.6 -        
-  root chord (c_root)                                   0.08734 m        
-  tip chord (c_tip)                                      0.0524 m        
-  mean aerodynamic chord (mac)                          0.07132 m        
+  root chord (c_root)                                   0.09311 m        
+  tip chord (c_tip)                                     0.05586 m        
+  mean aerodynamic chord (mac)                          0.07604 m        
   thickness/chord (t_c)                                 0.09002 -        
-  wetted area (S_wet)                                   0.03952 m^2      
+  wetted area (S_wet)                                   0.04491 m^2      
  -- vertical tail (fin)
-  area (S)                                               0.0153 m^2      
-  span (fin: height) (b)                                0.15645 m        
+  area (S)                                              0.01107 m^2      
+  span (fin: height) (b)                                0.13311 m        
   taper ratio (taper)                                       0.5 -        
-  root chord (c_root)                                   0.13038 m        
-  tip chord (c_tip)                                     0.06519 m        
-  mean aerodynamic chord (mac)                          0.10141 m        
+  root chord (c_root)                                   0.11092 m        
+  tip chord (c_tip)                                     0.05546 m        
+  mean aerodynamic chord (mac)                          0.08627 m        
   thickness/chord (t_c)                                 0.09002 -        
-  wetted area (S_wet)                                   0.03096 m^2      
+  wetted area (S_wet)                                   0.02241 m^2      
  -- fuselage, nacelles, props, gear, spar
-  tail_arm_m                                             0.3207          
-  fuselage_length_m                                      0.5401          
+  tail_arm_m                                             0.3877          
+  fuselage_length_m                                      0.5964          
   fuselage_width_m                                       0.0672          
   fuselage_height_m                                      0.0597          
   motor_station_m                                        0.1348          
   prop_diameter_m                                        0.1524          
   nacelle_diameter_m                                      0.035          
   nacelle_length_m                                       0.1024          
-  gear_height_m                                          0.0735          
-  gear_track_m                                           0.2142          
+  gear_height_m                                          0.0923          
+  gear_track_m                                           0.2216          
   spar_od_m                                               0.006          
   spar_wall_m                                             0.001          
  -- layout (x aft from nose tip, y right, z up; metres)
   fuselage.nose_length                                    0.038          
   fuselage.bay_length                                   0.13445          
-  fuselage.length                                       0.54008          
+  fuselage.length                                        0.5964          
   fuselage.width                                         0.0672          
   fuselage.height                                        0.0597          
   fuselage.wall_t                                        0.0006          
@@ -134,133 +139,160 @@ Source: conceptual-design/outputs/design_point.json
   fuselage.tail_end_width                               0.02016          
   fuselage.tail_end_height                              0.02388          
   fuselage.section_shape                       rounded box (superellipse exponent 2.6)          
-  wing.area                                             0.12729          
-  wing.span                                             0.95333          
-  wing.c_root                                           0.16507          
-  wing.c_tip                                            0.10197          
-  wing.taper                                            0.61776          
-  wing.mac                                              0.13601          
+  wing.area                                             0.12988          
+  wing.span                                             0.91221          
+  wing.c_root                                           0.17362          
+  wing.c_tip                                            0.11115          
+  wing.taper                                             0.6402          
+  wing.mac                                              0.14467          
   wing.t_c                                              0.13977          
-  wing.x_quarter_chord                                  0.12158          
-  wing.x_le_root                                        0.08031          
-  wing.x_le_tip                                         0.09609          
-  wing.x_te_root                                        0.24538          
-  wing.x_te_tip                                         0.19806          
+  wing.x_quarter_chord                                  0.12554          
+  wing.x_le_root                                        0.08214          
+  wing.x_le_tip                                         0.09775          
+  wing.x_te_root                                        0.25575          
+  wing.x_te_tip                                          0.2089          
   wing.z_root_chord_line                                0.02985          
-  wing.incidence_deg                                       7.64          
-  wing.washout_deg                                         1.12          
-  wing.dihedral_deg                                        5.53          
-  wing.z_tip_le                                         0.07598          
+  wing.incidence_deg                                       8.87          
+  wing.washout_deg                                            2          
+  wing.dihedral_deg                                        3.35          
+  wing.z_tip_le                                         0.05655          
   wing.root_airfoil                                      sd7062          
   wing.tip_airfoil                                       sd7062          
-  wing.y_mac                                            0.21956          
-  wing.x_le_mac                                         0.08758          
+  wing.y_mac                                            0.21138          
+  wing.x_le_mac                                         0.08938          
   wing.t_c_root                                         0.13977          
   spar.od                                                 0.006          
   spar.wall                                               0.001          
-  spar.length                                             0.858          
+  spar.length                                            0.8224          
+  spar.tube_length_each                                  0.4112          
+  spar.n_pieces                                               2          
   spar.tube_model                              Pultruded carbon tube 6x4x1000          
   spar.n_tubes                                                1          
-  spar.x                                                0.12529          
-  spar.z                                                 0.0361          
+  spar.x                                                0.12945          
+  spar.z                                                0.03642          
   spar.xc_root                                           0.2725          
-  spar.xc_tip                                           0.28642          
+  spar.xc_tip                                           0.28515          
+  spar.tube_angle_deg                                     3.076          
+  spar.fit_margin                                         1.583          
   spar.material                                     carbon tube          
   ailerons.y_inboard                                     0.0336          
-  ailerons.y_outboard                                   0.45283          
+  ailerons.y_outboard                                    0.4333          
   ailerons.chord_fraction                                  0.25          
-  ailerons.chord_inboard                                0.04016          
-  ailerons.chord_outboard                               0.02628          
-  ailerons.hinge_x_inboard                              0.20189          
-  ailerons.hinge_x_outboard                             0.17414          
+  ailerons.chord_inboard                                0.04225          
+  ailerons.chord_outboard                               0.02857          
+  ailerons.hinge_x_inboard                              0.21005          
+  ailerons.hinge_x_outboard                             0.18268          
   ailerons.throw_deg                                         10          
   ailerons.is_flaperon                                     True          
   ailerons.crow_up_deg                                        0          
-  htail.area                                            0.01953          
-  htail.span                                            0.27947          
-  htail.c_root                                          0.08734          
-  htail.c_tip                                            0.0524          
+  htail.area                                            0.02219          
+  htail.span                                            0.29794          
+  htail.c_root                                          0.09311          
+  htail.c_tip                                           0.05586          
   htail.taper                                               0.6          
-  htail.mac                                             0.07132          
+  htail.mac                                             0.07604          
   htail.t_c                                             0.09002          
-  htail.x_quarter_chord                                  0.4423          
-  htail.x_le_root                                       0.42047          
-  htail.x_le_tip                                         0.4292          
-  htail.x_te_root                                        0.5078          
-  htail.x_te_tip                                         0.4816          
+  htail.x_quarter_chord                                 0.51321          
+  htail.x_le_root                                       0.48993          
+  htail.x_le_tip                                        0.49924          
+  htail.x_te_root                                       0.58304          
+  htail.x_te_tip                                        0.55511          
   htail.z                                                     0          
-  htail.incidence_deg                                      2.04          
+  htail.incidence_deg                                      4.75          
   htail.airfoil                                        naca0009          
-  elevator.chord_fraction                                  0.25          
+  elevator.chord_fraction                                  0.45          
   elevator.span_fraction                                   0.95          
-  elevator.hinge_x_root                                 0.48597          
-  elevator.hinge_x_tip                                   0.4685          
-  elevator.throw_up_deg                                      25          
+  elevator.hinge_x_root                                 0.54114          
+  elevator.hinge_x_tip                                  0.52997          
+  elevator.throw_up_deg                                   23.56          
   elevator.servo_throw_deg                                   25          
-  vtail.area                                             0.0153          
-  vtail.span                                            0.15645          
-  vtail.c_root                                          0.13038          
-  vtail.c_tip                                           0.06519          
+  vtail.area                                            0.01107          
+  vtail.span                                            0.13311          
+  vtail.c_root                                          0.11092          
+  vtail.c_tip                                           0.05546          
   vtail.taper                                               0.5          
-  vtail.mac                                             0.10141          
+  vtail.mac                                             0.08627          
   vtail.t_c                                             0.09002          
-  vtail.x_quarter_chord                                  0.4423          
-  vtail.x_le_root                                       0.40971          
-  vtail.x_le_tip                                          0.426          
-  vtail.x_te_root                                       0.54008          
-  vtail.x_te_tip                                        0.49119          
+  vtail.x_quarter_chord                                 0.51321          
+  vtail.x_le_root                                       0.48548          
+  vtail.x_le_tip                                        0.49934          
+  vtail.x_te_root                                        0.5964          
+  vtail.x_te_tip                                         0.5548          
   vtail.z_root                                          0.01194          
-  vtail.height                                          0.15645          
+  vtail.height                                          0.13311          
   vtail.airfoil                                        naca0009          
   rudder.chord_fraction                                    0.45          
   rudder.span_fraction                                      0.9          
-  rudder.hinge_x_root                                   0.48141          
-  rudder.hinge_x_tip                                    0.46186          
-  rudder.throw_needed_deg                                 23.89          
+  rudder.hinge_x_root                                   0.54648          
+  rudder.hinge_x_tip                                    0.52985          
+  rudder.throw_needed_deg                                 23.37          
   rudder.servo_throw_deg                                     25          
   nacelles.y                                             0.1348          
-  nacelles.z_axis                                       0.04014          
-  nacelles.x_front                                      0.02845          
-  nacelles.x_rear                                       0.13085          
+  nacelles.z_axis                                       0.04858          
+  nacelles.x_front                                      0.03043          
+  nacelles.x_rear                                       0.13283          
   nacelles.diameter                                       0.035          
   nacelles.length                                        0.1024          
-  props.x                                               0.01845          
+  props.x                                               0.02043          
   props.y                                                0.1348          
-  props.z                                               0.04014          
+  props.z                                               0.04858          
   props.diameter                                         0.1524          
   props.model                                          APC 6x6E          
   props.tip_to_fuselage                                   0.025          
-  props.tip_to_ground                                   0.06729          
-  cg.x_forward_limit                                    0.12166          
-  cg.x_aft_limit                                        0.13059          
-  cg.x_neutral_point                                    0.13739          
-  cg.x_nominal                                          0.12612          
-  cg.band                                               0.00892          
+  props.tip_to_ground                                   0.09458          
+  cg.x_forward_limit                                    0.12969          
+  cg.x_aft_limit                                        0.13965          
+  cg.x_neutral_point                                    0.14688          
+  cg.x_nominal                                          0.13467          
+  cg.band                                               0.00996          
   cg.battery_slide                                         0.01          
-  gear.z_ground                                        -0.10335          
-  gear.x_main                                           0.15828          
-  gear.y_main                                            0.1071          
-  gear.main_wheel_model                            Du-Bro 300SL          
-  gear.main_wheel_d                                      0.0762          
-  gear.main_wheel_w                                       0.023          
-  gear.main_axle_mm                                           4          
+  gear.z_ground                                         -0.1222          
+  gear.x_main                                           0.17763          
+  gear.y_main                                           0.11079          
+  gear.main_wheel_model                            Du-Bro 225SL          
+  gear.main_wheel_d                                      0.0572          
+  gear.main_wheel_w                                      0.0185          
+  gear.main_axle_mm                                         nan          
   gear.x_nose                                            0.0304          
-  gear.nose_wheel_model                            Du-Bro 250SL          
-  gear.nose_wheel_d                                      0.0635          
-  gear.nose_wheel_w                                      0.0198          
-  gear.nose_axle_mm                                           4          
-  gear.ground_stance_deg                                    2.1          
-  gear.nose_gear_extra_length                           0.00469          
-  gear.gear_height                                       0.0735          
-  gear.main_leg_length                                  0.10394          
-  gear.nose_strut_length                                 0.1035          
-  gear.strap_thickness                                  0.00324          
+  gear.nose_wheel_model                            Du-Bro 200SL          
+  gear.nose_wheel_d                                      0.0508          
+  gear.nose_wheel_w                                      0.0175          
+  gear.nose_axle_mm                                           3          
+  gear.ground_stance_deg                                   2.27          
+  gear.nose_gear_extra_length                           0.00583          
+  gear.gear_height                                      0.09235          
+  gear.gear_height_free                                 0.09254          
+  gear.nose_height                                      0.09818          
+  gear.main_leg_length                                  0.09042          
+  gear.main_leg_angle_deg                                    45          
+  gear.axle_offset                                      0.01325          
+  gear.static_sag                                       0.00019          
+  gear.landing_deflection                               0.01297          
+  gear.landing_stroke                                   0.01243          
+  gear.stroke_room                                      0.05073          
+  gear.design_sink_rate                                   1.484          
+  gear.landing_load_factor                                17.97          
+  gear.strap_mass                                       0.04347          
+  gear.hardware_mass                                      0.012          
+  gear.tipback_static_deg                                    15          
+  gear.grass_height                                        0.05          
+  gear.wheel_sinkage                                    0.00073          
+  gear.gear_height_binding                     prop tip at 2.3 deg          
+  gear.nose_strut_length                                0.10278          
+  gear.strap_thickness                                  0.00325          
   gear.strap_width                                         0.02          
   gear.nose_wire_d                                       0.0025          
-  gear.main_gear_material                          petg_printed          
+  gear.main_gear_material                      aluminum_6061_t6          
   gear.nose_gear_model                         printed PETG nose leg 8.0 mm + fork          
   gear.nose_gear_type                              printed_petg          
   gear.nose_leg_d                                         0.008          
+  gear.nose_leg_length                                  0.06838          
+  gear.nose_fork_tine                                    0.0304          
+  gear.nose_fork_bridge                                  0.0295          
+  gear.nose_leg_mass                                    0.00437          
+  gear.nose_fork_mass                                   0.00367          
+  gear.nose_mount_depth                                    0.03          
+  gear.nose_static_load_N                                 3.033          
   gear.brake_model                             Du-Bro E/Z Brake          
   gear.brake_actuator                          micro servo (one for both brakes)          
   (full CAD dimensions in mm: outputs/dimensions.txt)
@@ -271,88 +303,93 @@ Source: conceptual-design/outputs/design_point.json
   configuration                                       flaperons          
  -- ailerons
   y_inboard_m                                            0.0336          
-  y_outboard_m                                           0.4528          
-  eta_inboard                                              0.07          
+  y_outboard_m                                           0.4333          
+  eta_inboard                                             0.074          
   eta_outboard                                             0.95          
   chord_fraction                                           0.25          
   throw_deg                                                  10          
-  roll_helix_pb_2V                                       0.0807          
+  roll_helix_pb_2V                                       0.0801          
   requirement                                              0.07          
   is_flaperon                                              True          
  -- flaps
   y_inboard_m                                            0.0336          
-  y_outboard_m                                           0.4528          
-  eta_inboard                                              0.07          
+  y_outboard_m                                           0.4333          
+  eta_inboard                                             0.074          
   eta_outboard                                             0.95          
   chord_fraction                                           0.25          
   landing_deflection_deg                                     14          
-  CLmax_landing                                          1.6046          
+  CLmax_landing                                          1.6334          
  -- elevator
-  chord_fraction                                           0.25          
-  throw_deg                                                  25          
-  throw_landing_flare_deg                                 23.64          
-  throw_approach_deg                                          0          
-  throw_takeoff_deg                                          25          
+  chord_fraction                                           0.45          
+  throw_deg                                               23.56          
+  throw_landing_flare_deg                                 22.93          
+  throw_approach_deg                                         20          
+  throw_takeoff_deg                                       23.56          
   span_fraction                                            0.95          
   authority_ratio                                          1.01          
-  ratio_landing_trim                                      1.757          
-  ratio_approach_trim                                      1.01          
-  ratio_takeoff                                           1.464          
+  ratio_landing_trim                                      2.496          
+  ratio_approach_trim                                     3.404          
+  ratio_takeoff                                            1.01          
+  ratio_flap_speed_trim                                   3.586          
+  throw_flap_speed_deg                                    17.56          
+  V_flap_ext_ms                                          15.856          
+  alpha_tail_approach_deg                                 -6.37          
+  alpha_tail_flap_speed_deg                               -9.61          
  -- rudder
   chord_fraction                                           0.45          
-  throw_usable_deg                                         23.9          
-  engine_out_deg                                          23.89          
-  crosswind_deg                                           13.77          
+  throw_usable_deg                                        23.37          
+  engine_out_deg                                          23.37          
+  crosswind_deg                                           14.75          
   span_fraction                                             0.9          
   servo_throw_deg                                            25          
  -- stability
-  neutral_point_frac_mac                                 0.3662          
-  cg_forward_frac_mac                                    0.2506          
-  cg_aft_frac_mac                                        0.3162          
-  static_margin_range                            [0.05, 0.1156]          
-  np_shift_fuselage                                     -0.0108          
-  cm_alpha_fuselage_per_rad                              0.0526          
-  cg_band_frac_mac                                       0.0656          
+  neutral_point_frac_mac                                 0.3975          
+  cg_forward_frac_mac                                    0.2787          
+  cg_aft_frac_mac                                        0.3475          
+  static_margin_range                            [0.05, 0.1188]          
+  np_shift_fuselage                                     -0.0106          
+  cm_alpha_fuselage_per_rad                                0.05          
+  cg_band_frac_mac                                       0.0688          
   htail_sizing                                          scissor          
-  tail_volume_V_H                                        0.3617          
-  downwash_gradient                                      0.4337          
-  wing_incidence_deg                                       7.64          
-  tail_incidence_deg                                       2.04          
-  decalage_deg                                              5.6          
+  tail_volume_V_H                                        0.4579          
+  downwash_gradient                                      0.4695          
+  wing_incidence_deg                                       8.87          
+  tail_incidence_deg                                       4.75          
+  decalage_deg                                             4.12          
   takeoff_technique                                      stance          
-  ground_stance_deg                                         2.1          
-  stabilizer_area_m2                                    0.01953          
-  stabilizer_area_tail_volume_m2                        0.02699          
+  ground_stance_deg                                        2.27          
+  stabilizer_area_m2                                    0.02219          
+  stabilizer_area_tail_volume_m2                        0.02423          
 
 ======================================================================================
  4d. BALANCE (CG budget -> CG band -> scissor plot)
 ======================================================================================
-  m                                                    0.936008          
-  x_cg                                                 0.126124          
-  h_cg                                                 0.283416          
-  sigma_x                                              0.002118          
-  slide_authority                                      0.001773          
-  residual                                             0.002462          
-  band_m                                               0.008924          
-  band_frac_mac                                        0.065617          
-  x_qc                                                 0.121579          
-  x_qc_target                                          0.121579          
-  h_mid                                                0.283416          
+  m                                                    0.949721          
+  x_cg                                                 0.134671          
+  h_cg                                                 0.313099          
+  sigma_x                                              0.002362          
+  slide_authority                                      0.001747          
+  residual                                             0.002978          
+  band_m                                               0.009955          
+  band_frac_mac                                        0.068815          
+  x_qc                                                 0.125542          
+  x_qc_target                                          0.125539          
+  h_mid                                                0.313111          
   clamped                                                 False          
   item                                     mass kg      x m  sigma  moves with wing
-  wing shell                                0.0976   0.1408   0.15  True
-  wing spar                                 0.0222   0.1253   0.02  True
-  horizontal tail                           0.0137   0.4545   0.15  True
-  fin                                       0.0108   0.4596   0.15  True
-  fuselage shell                            0.0407   0.2271   0.15  False
-  nacelles + mounts                         0.0240   0.0797   0.15  True
-  motors                                    0.0495   0.0447   0.02  True
-  props + spinners                          0.0304   0.0185   0.20  True
-  ESCs                                      0.0418   0.0959   0.02  True
-  power wiring                              0.0155   0.1253   0.20  True
-  main gear + wheels                        0.0619   0.1583   0.20  True
-  nose gear + wheel                         0.0375   0.0304   0.20  False
-  wheel brakes                              0.0176   0.1583   0.20  True
+  wing shell                                0.0996   0.1460   0.15  True
+  wing spar                                 0.0261   0.1294   0.02  True
+  horizontal tail                           0.0156   0.5262   0.15  True
+  fin                                       0.0078   0.5279   0.15  True
+  fuselage shell                            0.0402   0.2496   0.15  False
+  nacelles + mounts                         0.0230   0.0816   0.15  True
+  motors                                    0.0495   0.0466   0.02  True
+  props + spinners                          0.0304   0.0204   0.20  True
+  ESCs                                      0.0418   0.0978   0.02  True
+  power wiring                              0.0155   0.1294   0.20  True
+  main gear + wheels                        0.0830   0.1776   0.20  True
+  nose gear + wheel                         0.0268   0.0304   0.20  False
+  wheel brakes                              0.0176   0.1776   0.20  True
   brake servo + cable                       0.0165   0.1052   0.20  False
   Raspberry Pi 5 board                      0.0506   0.1052   0.20  False
   Raspberry Pi 5 Active Cooler              0.0319   0.1052   0.02  False
@@ -363,386 +400,440 @@ Source: conceptual-design/outputs/design_point.json
   ExpressLRS receiver                       0.0022   0.1052   0.20  False
   SiK 915 MHz telemetry radio (100 mW)      0.0275   0.1052   0.20  False
   5 V / 5 A UBEC for Pi 5                   0.0110   0.1052   0.20  False
-  aileron servos                            0.0264   0.1216   0.20  True
+  aileron servos                            0.0264   0.1255   0.20  True
   tail + steering servos                    0.0396   0.1052   0.20  False
-  Signal wiring harness + connectors        0.0165   0.1216   0.20  True
-  Hinges / horns / pushrods / fasteners     0.0138   0.1896   0.20  True
-  Hinges / horns / pushrods / fasteners     0.0138   0.4780   0.20  True
+  Signal wiring harness + connectors        0.0165   0.1255   0.20  True
+  Hinges / horns / pushrods / fasteners     0.0138   0.1979   0.20  True
+  Hinges / horns / pushrods / fasteners     0.0138   0.5512   0.20  True
   battery                                   0.1659   0.1052   0.02  False
 
 ======================================================================================
  4e. COUPLED LATERAL-DIRECTIONAL TRIM
 ======================================================================================
   rudder chord fraction                                    0.45          
-  fin area needed by engine-out                        0.015298 m^2      
+  fin area needed by engine-out                        0.011073 m^2      
  -- engine_out
-  phi_deg                                              -4.32923          
+  phi_deg                                              -2.99201          
   beta_deg                                                    0          
-  aileron_frac                                        -0.168461          
-  ratio                                                0.999956          
-  rudder_deg                                            23.8948          
-  rudder_usable_deg                                      23.896          
+  aileron_frac                                        -0.143144          
+  ratio                                                0.999999          
+  rudder_deg                                            23.3685          
+  rudder_usable_deg                                     23.3685          
   fin_alpha_deg                                               0          
-  CL_fin                                              -0.654551          
-  V                                                     11.4917          
-  CL                                                    0.93793          
-  T_one                                                 1.49809          
-  D_dead_prop                                          0.112198          
-  yaw_moment                                           0.217067          
-  roll_moment                                          0.062929          
-  Cn_T                                                 0.023266          
-  Cl_T                                                 0.006745          
-  slipstream_dV                                         4.54196          
-  slipstream_k                                          0.32605          
-  cn_beta                                              0.043622          
-  cy_beta                                             -0.231624          
-  cl_beta                                             -0.132669          
-  S_v                                                  0.015299          
+  CL_fin                                              -0.670207          
+  V                                                      11.181          
+  CL                                                   0.985219          
+  T_one                                                 1.25698          
+  D_dead_prop                                          0.106214          
+  yaw_moment                                           0.183758          
+  roll_moment                                          0.057137          
+  Cn_T                                                 0.021309          
+  Cl_T                                                 0.006626          
+  slipstream_dV                                         3.99876          
+  slipstream_k                                         0.315666          
+  cn_beta                                              0.029176          
+  cy_beta                                             -0.165574          
+  cl_beta                                              -0.08952          
+  S_v                                                  0.011073          
   rudder_cf                                                0.45          
+  throttle                                             0.586466          
+  CD_trim                                              0.008905          
+  throttle_eo                                          0.586466          
+  oei_gradient                                                0          
+  oei_V                                                  11.181          
+  oei_gradient_full_throttle                           0.228949          
+  oei_meets_gradient                                       True          
  -- crosswind
-  V                                                     11.6857          
-  V_crosswind                                           1.79781          
-  beta_deg                                              8.84988          
-  phi_deg                                               1.14397          
-  aileron_frac                                         0.249903          
-  ratio                                                0.538891          
-  rudder_deg                                            13.7688          
-  rudder_usable_deg                                          25          
-  fin_alpha_deg                                         7.59266          
-  CL_fin                                               0.061372          
+  V                                                     11.4514          
+  z                                                           1          
+  V_crosswind                                           2.40244          
+  V_crosswind_site                                      2.40244          
+  V_crosswind_floor                                     1.76176          
+  beta_deg                                              12.1103          
+  phi_deg                                               1.37366          
+  aileron_frac                                           0.2377          
+  ratio                                                0.947876          
+  rudder_deg                                            14.7501          
+  rudder_usable_deg                                     15.4312          
+  fin_alpha_deg                                         8.48807          
+  CL_fin                                               0.092966          
+  point                                                  decrab          
  -- derivatives
-  cn_beta                                              0.043622          
-  cy_beta                                             -0.231624          
-  cl_beta                                             -0.132669          
-  cn_beta_fus                                         -0.009318          
-  cl_beta_wing                                         -0.11922          
-  cl_beta_height                                      -0.013341          
-  cl_beta_dihedral                                    -0.105879          
-  cy_beta_fus                                         -0.074261          
-  sidewash_factor                                      0.772146          
-  cl_aileron_full                                      0.075958          
-  cn_aileron_full                                     -0.003286          
+  cn_beta                                              0.029176          
+  cy_beta                                             -0.165574          
+  cl_beta                                              -0.08952          
+  cn_beta_fus                                          -0.01026          
+  cl_beta_wing                                        -0.082012          
+  cl_beta_height                                      -0.019413          
+  cl_beta_dihedral                                    -0.062599          
+  cy_beta_fus                                         -0.072778          
+  sidewash_factor                                      0.630808          
+  cl_aileron_full                                      0.075353          
+  cn_aileron_full                                     -0.003809          
 
 ======================================================================================
  4e2. LATERAL-DIRECTIONAL DYNAMICS (MIL-F-8785C Level 1, Class I)
 ======================================================================================
-  dihedral (each panel)                                 5.52661 deg      smallest meeting the spiral requirement
-  Ixx                                                  0.015056 kg.m^2   
-  Izz                                                  0.021299 kg.m^2   
+  dihedral (each panel)                                 3.34973 deg      smallest meeting the spiral requirement
+  Ixx                                                  0.015441 kg.m^2   
+  Izz                                                   0.02316 kg.m^2   
  -- loiter modes
-  dutch_roll_omega                                      5.64562          
-  dutch_roll_zeta                                      0.123345          
-  dutch_roll_zeta_omega                                0.696361          
-  dutch_roll_period                                      1.1215          
-  roll_tau                                             0.054137          
+  dutch_roll_omega                                      4.40582          
+  dutch_roll_zeta                                      0.149214          
+  dutch_roll_zeta_omega                                 0.65741          
+  dutch_roll_period                                     1.44226          
+  roll_tau                                             0.062883          
   spiral_lambda                                        0.034656          
-  spiral_t2                                             20.0007          
+  spiral_t2                                             20.0008          
   spiral_stable                                           False          
-  V                                                     11.4917          
+  V                                                      11.181          
   category                                                    B          
-  margin_dutch                                         0.541817          
-  margin_spiral                                         3.5e-05          
-  margin_roll                                           24.8604          
+  margin_dutch                                         0.865176          
+  margin_spiral                                         4.1e-05          
+  margin_roll                                           21.2637          
+  roll_entry_dbeta_deg                                  20.0465          
+  roll_entry_k                                          1.01222          
+  roll_entry_aileron                                   0.466561          
+  margin_roll_entry                                    -0.98045          
  -- loiter derivatives (per rad)
-  CYb                                                 -0.231624          
-  Clb                                                 -0.132645          
-  Cnb                                                  0.043622          
-  Clb_dihedral                                        -0.105855          
-  CYp                                                 -0.031352          
-  Clp                                                 -0.717622          
-  Cnp                                                 -0.106699          
-  CYr                                                  0.123414          
-  Clr                                                  0.245041          
-  Cnr                                                 -0.064576          
+  CYb                                                 -0.165574          
+  Clb                                                 -0.089519          
+  Cnb                                                  0.029176          
+  Clb_dihedral                                        -0.062599          
+  CYp                                                 -0.021423          
+  Clp                                                  -0.70297          
+  Cnp                                                 -0.114086          
+  CYr                                                  0.112529          
+  Clr                                                  0.255484          
+  Cnr                                                 -0.067204          
+  Cnr_wing                                            -0.019382          
+  Cnr_CL2                                             -0.013275          
+  Cnr_CD0                                             -0.296448          
+  CD0_wing                                              0.02189          
+  Cl_da                                                0.075353          
+  Cn_da                                               -0.003809          
  -- approach modes
-  dutch_roll_omega                                      5.70097          
-  dutch_roll_zeta                                      0.128403          
-  dutch_roll_zeta_omega                                0.732024          
-  dutch_roll_period                                     1.11133          
-  roll_tau                                             0.053184          
-  spiral_lambda                                        0.020084          
-  spiral_t2                                             34.5132          
+  dutch_roll_omega                                      4.44929          
+  dutch_roll_zeta                                      0.148567          
+  dutch_roll_zeta_omega                                 0.66102          
+  dutch_roll_period                                     1.42802          
+  roll_tau                                             0.061274          
+  spiral_lambda                                        0.022699          
+  spiral_t2                                             30.5366          
   spiral_stable                                           False          
-  V                                                     11.6857          
+  V                                                     11.4514          
   category                                                    C          
-  margin_dutch                                         0.605043          
+  margin_dutch                                         0.857093          
   margin_spiral                                               1          
-  margin_roll                                           17.8026          
+  margin_roll                                           15.3201          
+  roll_entry_dbeta_deg                                  13.6623          
+  roll_entry_k                                          1.00342          
+  roll_entry_aileron                                   0.323769          
+  margin_roll_entry                                   -0.361571          
  -- approach derivatives (per rad)
-  CYb                                                 -0.232056          
-  Clb                                                 -0.132682          
-  Cnb                                                  0.043768          
-  Clb_dihedral                                        -0.105855          
-  CYp                                                 -0.031438          
-  Clp                                                 -0.717629          
-  Cnp                                                 -0.102804          
-  CYr                                                  0.123752          
-  Clr                                                  0.237337          
-  Cnr                                                  -0.06898          
+  CYb                                                 -0.165215          
+  Clb                                                  -0.08949          
+  Cnb                                                  0.029023          
+  Clb_dihedral                                        -0.062599          
+  CYp                                                  -0.02134          
+  Clp                                                 -0.702964          
+  Cnp                                                 -0.108336          
+  CYr                                                  0.112094          
+  Clr                                                  0.243879          
+  Cnr                                                 -0.068594          
+  Cnr_wing                                            -0.020957          
+  Cnr_CL2                                             -0.013937          
+  Cnr_CD0                                             -0.296448          
+  CD0_wing                                              0.02922          
+  Cl_da                                                0.075353          
+  Cn_da                                                -0.00363          
 
 ======================================================================================
  4f. LANDING / APPROACH
 ======================================================================================
  -- landing
   crow                                                     None          
-  V_stall_landing_ms                                    8.98904          
-  V_touchdown_ms                                        10.3374          
-  CLmax_landing_wing                                    1.60457          
-  CLmax_landing_trimmed                                 1.53296          
-  roll_grass_m                                          50.7834          
-  roll_pavement_m                                       42.4883          
+  V_stall_landing_ms                                    8.80878          
+  V_touchdown_ms                                        10.1301          
+  CLmax_landing_wing                                    1.63338          
+  CLmax_landing_trimmed                                 1.58732          
+  roll_grass_m                                           52.082          
+  roll_pavement_m                                       48.0646          
   roll_grass_without_crow_m                                None          
  -- approach + balked landing
-  V                                                     11.6857          
-  CL                                                   0.907043          
-  CD                                                   0.109387          
-  D                                                     1.10698          
-  glide_deg                                             6.87651          
-  balked_gradient                                      0.203187          
-  T                                                     2.97206          
+  V                                                     11.4514          
+  CL                                                   0.939242          
+  CD                                                   0.109344          
+  D                                                     1.22494          
+  D_idle                                                1.08426          
+  CD_balked                                            0.123531          
+  glide_deg                                             6.64032          
+  balked_gradient                                      0.514507          
+  T                                                     6.01684          
  -- approach trim (forward CG)
-  dCD                                                  0.009487          
-  CL_tail                                             -0.519964          
-  elevator_deg                                         0.230568          
+  dCD                                                   0.00582          
+  CL_tail                                             -0.347902          
+  elevator_deg                                          3.18482          
   trusted                                                  True          
-  alpha_tail_deg                                       -8.10318          
+  alpha_tail_deg                                       -6.37166          
+  dCD_tail_profile                                      0.00052          
+  dCD_tail_induced                                     0.001497          
+  dCD_wing                                             0.003803          
+  CL_wing                                              0.992741          
+  h                                                    0.278699          
  -- mu_grass
-  roll                                                 0.067917          
-  brake                                                0.184731          
-  main                                                 0.070206          
-  nose                                                 0.047313          
+  roll                                                 0.086299          
+  brake                                                 0.15305          
+  main                                                 0.085383          
+  nose                                                 0.087905          
   braked                                                   True          
+  f_main_static                                         0.70819          
+  f_main_braked                                        0.581163          
  -- mu_pavement
   roll                                                     0.04          
-  brake                                                   0.274          
+  brake                                                0.184349          
   main                                                     0.04          
   nose                                                     0.04          
   braked                                                   True          
+  f_main_static                                         0.70819          
+  f_main_braked                                        0.555187          
 
 ======================================================================================
  4g. STALL-SPEED TRADE STUDY (lightest design at each stall-speed cap)
 ======================================================================================
     cap    V_s    mass   score       S    AR   span status
-    8.5   8.50  0.9525  0.9525  0.1409  6.24  0.938 ok
-    9.0   9.00  0.9348  0.9348  0.1263  7.17  0.952 ok
-    9.5   9.50  0.9263  0.9263  0.1180  8.43  0.998 ok
-   10.0   9.12  0.9323  0.9323  0.1242  7.40  0.959 ok
-   11.0   9.29  0.9288  0.9288  0.1202  8.19  0.993 ok
-   12.0   9.27  0.9288  0.9288  0.1205  8.08  0.987 ok
-   13.0   9.27  0.9288  0.9288  0.1205  8.08  0.987 ok
-   15.0   9.27  0.9288  0.9288  0.1205  8.08  0.987 ok
+    8.5   8.50  0.9624  0.9624  0.1436  5.91  0.921 ok
+    9.0   9.00  0.9512  0.9512  0.1332  6.45  0.927 ok
+    9.5   9.50  0.9376  0.9376  0.1169  7.90  0.961 ok
+   10.0   9.69  0.9391  0.9391  0.1190  8.30  0.994 ok
+   11.0   9.76  0.9376  0.9376  0.1167  8.69  1.007 ok
+   12.0   9.76  0.9376  0.9376  0.1167  8.69  1.007 ok
+   13.0   9.76  0.9376  0.9376  0.1167  8.69  1.007 ok
+   15.0   9.76  0.9376  0.9376  0.1167  8.69  1.007 ok
 
 ======================================================================================
  4h. WHEEL TRADE STUDY (design frozen)
 ======================================================================================
-  Du-Bro 200SL   d  50.8 mm  mass 0.9028 kg  grass mu 0.097  TO 33.9 m  LDG 67.7 m  brake fits False
-  Du-Bro 225SL   d  57.2 mm  mass 0.9154 kg  grass mu 0.088  TO 33.7 m  LDG 50.9 m  brake fits True
-  Du-Bro 250SL   d  63.5 mm  mass 0.9239 kg  grass mu 0.080  TO 33.4 m  LDG 50.7 m  brake fits True
-  Du-Bro 275SL   d  69.8 mm  mass 0.9387 kg  grass mu 0.074  TO 33.4 m  LDG 50.8 m  brake fits True
-  Du-Bro 300SL   d  76.2 mm  mass 0.9494 kg  grass mu 0.067  TO 33.2 m  LDG 50.6 m  brake fits True  <- chosen
+  Du-Bro 200SL   d  50.8 mm  mass 0.9437 kg  grass mu 0.092  TO 20.1 m  LDG 64.1 m  brake fits False
+  Du-Bro 225SL   d  57.2 mm  mass 0.9537 kg  grass mu 0.083  TO 20.3 m  LDG 52.7 m  brake fits True  <- chosen
+  Du-Bro 250SL   d  63.5 mm  mass 0.9563 kg  grass mu 0.076  TO 20.3 m  LDG 53.0 m  brake fits True
+  Du-Bro 275SL   d  69.8 mm  mass 0.9650 kg  grass mu 0.070  TO 20.4 m  LDG 53.6 m  brake fits True
+  Du-Bro 300SL   d  76.2 mm  mass 0.9695 kg  grass mu 0.063  TO 20.5 m  LDG 53.8 m  brake fits True
 
 ======================================================================================
  4i. TAPER TRADE STUDY (fixed taper, each re-optimized)
 ======================================================================================
-  taper 0.35  mass 1.0342  score 1.2590  span 0.911  root/tip 338/118 mm  tip Re 76k  V_s 7.49  stall@ 79%  misses elevator_authority+converged+endurance
-  taper 0.45  mass 0.9928  score 1.2274  span 0.972  root/tip 247/111 mm  tip Re 70k  V_s 7.82  stall@ 62%  ok
-  taper 0.60  mass 0.9378  score 1.2061  span 0.947  root/tip 170/102 mm  tip Re 73k  V_s 8.94  stall@ 71%  ok
-  taper 0.80  mass 0.9376  score 1.2107  span 0.962  root/tip 149/119 mm  tip Re 86k  V_s 9.10  stall@ 38%  ok
-  taper 1.00  mass 0.9462  score 1.2235  span 0.979  root/tip 139/139 mm  tip Re 101k  V_s 9.24  stall@ 4%  ok
+  taper 0.35  mass 1.0571  score 1.2832  span 1.045  root/tip 332/116 mm  tip Re 70k  V_s 7.54  stall@ 88%  ok
+  taper 0.45  mass 1.0076  score 1.2430  span 1.011  root/tip 254/114 mm  tip Re 71k  V_s 7.85  stall@ 88%  ok
+  taper 0.60  mass 0.9536  score 1.2179  span 0.906  root/tip 181/109 mm  tip Re 76k  V_s 8.81  stall@ 71%  ok
+  taper 0.80  mass 0.9431  score 1.2190  span 0.943  root/tip 144/115 mm  tip Re 84k  V_s 9.20  stall@ 54%  ok
+  taper 1.00  mass 0.9491  score 1.2276  span 0.916  root/tip 141/141 mm  tip Re 102k  V_s 9.28  stall@ 4%  misses crosswind_rudder+endurance
 
 ======================================================================================
  4c. TWIST TRADE STUDY (each row re-optimized)
 ======================================================================================
   tip airfoil washout    mass   span  loiter  landing  CLmax  stall@      e  status
-  sd7062          0.0  0.9370  0.955   49.5m    50.7m  1.375    71%  0.967  ok
-  sd7062          2.0  0.9354  0.948   49.5m    50.7m  1.391    54%  0.967  ok
-  sd7062          4.0  0.9361  0.953   49.6m    51.4m  1.389    38%  0.967  ok
-  sd7062          6.0  0.9368  0.956   49.5m    52.0m  1.376    29%  0.967  ok
-  sd7037          0.0  0.9337  0.950   49.5m    54.4m  1.290    62%  0.952  ok
-  sd7037          2.0  0.9327  0.941   49.5m    54.4m  1.309    54%  0.952  ok
-  sd7037          4.0  0.9390  0.931   49.5m    52.8m  1.325    54%  0.956  ok
-  sd7037          6.0  0.9348  0.953   49.5m    56.0m  1.317    46%  0.952  ok
-  e387            0.0  1.0321  1.109   51.7m    42.4m  1.316    62%  0.975  ok
-  e387            2.0  0.9395  0.972   49.5m    53.3m  1.312    54%  0.969  ok
-  e387            4.0  0.9456  0.963   49.6m    50.3m  1.323    46%  0.971  ok
-  e387            6.0  0.9411  0.975   49.5m    53.1m  1.313    38%  0.969  ok
-  s4083           0.0  0.9383  0.966   50.0m    52.2m  1.311    63%  0.958  ok
-  s4083           2.0  0.9297  0.944   49.5m    54.1m  1.324    54%  0.957  ok
-  s4083           4.0  0.9333  0.941   49.6m    53.7m  1.336    46%  0.958  ok
-  s4083           6.0  0.9327  0.944   49.5m    55.0m  1.332    38%  0.958  ok
-  clarky          0.0  0.9369  0.958   49.7m    51.6m  1.347    54%  0.957  ok
-  clarky          2.0  0.9328  0.948   49.5m    53.3m  1.355    54%  0.956  ok
-  clarky          4.0  0.9351  0.948   49.5m    53.6m  1.356    46%  0.957  ok
-  clarky          6.0  0.9677  1.107   52.8m    52.3m  1.334    29%  0.954  ok
-  naca4412        0.0  0.9372  0.963   49.7m    53.2m  1.364    54%  0.961  ok
-  naca4412        2.0  0.9350  0.955   49.6m    53.9m  1.373    46%  0.961  ok
-  naca4412        4.0  0.9369  0.943   49.5m    54.3m  1.378    46%  0.962  ok
-  naca4412        6.0  0.9415  0.945   49.5m    53.8m  1.374    38%  0.963  ok
+  sd7062          0.0  0.9470  1.050   50.5m    61.0m  1.242    79%  0.959  ok
+  sd7062          2.0  0.9497  0.912   49.5m    52.1m  1.434    71%  0.969  ok
+  sd7062          4.0  0.9518  0.914   49.5m    52.3m  1.434    29%  0.969  misses crosswind_rudder
+  sd7062          6.0  0.9397  0.929   49.5m    58.1m  1.392    21%  0.964  ok
+  sd7037          0.0  0.9573  1.015   50.6m    60.0m  1.276    62%  0.944  ok
+  sd7037          2.0  0.9541  0.933   49.6m    54.9m  1.333    54%  0.955  ok
+  sd7037          4.0  0.9587  0.932   49.6m    54.0m  1.346    54%  0.957  ok
+  sd7037          6.0  0.9562  0.936   49.5m    56.1m  1.345    46%  0.955  ok
+  e387            0.0  0.9530  0.939   49.5m    55.6m  1.322    62%  0.971  ok
+  e387            2.0  0.9548  0.932   49.6m    54.7m  1.338    54%  0.971  ok
+  e387            4.0  0.9387  0.984   49.9m    62.9m  1.301    54%  0.963  ok
+  e387            6.0  0.9498  0.916   48.8m    56.3m  1.340    38%  0.971  misses endurance
+  s4083           0.0  0.9535  0.930   49.5m    55.0m  1.337    62%  0.961  ok
+  s4083           2.0  0.9492  0.925   49.6m    54.8m  1.349    54%  0.959  ok
+  s4083           4.0  0.9537  0.929   49.8m    54.2m  1.361    46%  0.961  ok
+  s4083           6.0  0.9489  0.924   49.5m    56.9m  1.356    38%  0.959  ok
+  clarky          0.0  0.9541  0.930   49.5m    52.6m  1.370    54%  0.960  ok
+  clarky          2.0  0.9469  0.944   49.9m    56.0m  1.370    54%  0.955  ok
+  clarky          4.0  0.9526  0.915   49.1m    54.3m  1.383    46%  0.960  misses endurance
+  clarky          6.0  0.9520  0.937   49.5m    56.0m  1.370    29%  0.959  ok
+  naca4412        0.0  0.9531  0.917   49.0m    53.0m  1.393    54%  0.962  misses endurance
+  naca4412        2.0  0.9542  0.934   49.7m    54.3m  1.399    54%  0.961  ok
+  naca4412        4.0  0.9508  0.928   49.5m    56.7m  1.398    46%  0.961  ok
+  naca4412        6.0  0.8841  0.570   29.8m   103.2m  1.370    29%  0.951  misses landing_roll_grass+landing_roll_pavement+endurance
 
 ======================================================================================
  5. AERODYNAMICS
 ======================================================================================
  -- coefficients & speeds
-  CD0                                                   0.04722          
-  K                                                     0.05211          
-  e_inviscid                                             0.9667          
-  CLmax                                                  1.3858          
-  CL_alpha_per_rad                                       4.8639          
-  V_stall_ms                                              9.576          
-  V_max_ms                                               21.096          
+  CD0                                                   0.04503          
+  K                                                     0.05684          
+  e_inviscid                                             0.9686          
+  CLmax                                                  1.4345          
+  CL_alpha_per_rad                                       4.7253          
+  V_stall_ms                                              9.318          
+  V_max_ms                                               29.337          
  -- loiter point
-  V                                                     11.4917          
-  CL                                                   0.937974          
-  CD                                                   0.092228          
-  D                                                    0.902543          
-  P_chem                                                 29.412          
-  P_chem_prop                                            19.702          
-  P_chem_av                                             9.70999          
-  P_shaft                                               14.4073          
-  eta_prop                                              0.71989          
-  eta_b2s                                              0.731263          
-  rpm                                                   5922.49          
-  I_batt                                                2.72333          
-  duty                                                 0.407268          
-  LD                                                    10.1702          
-  eta_total                                            0.526429          
+  V                                                      11.181          
+  CL                                                   0.985519          
+  CD                                                   0.102748          
+  D                                                    0.970904          
+  P_chem                                                 29.567          
+  P_chem_prop                                           19.8563          
+  P_chem_av                                              9.7107          
+  P_shaft                                               15.1838          
+  eta_prop                                              0.71491          
+  eta_b2s                                              0.764683          
+  rpm                                                   5964.67          
+  I_batt                                                2.73769          
+  duty                                                 0.409992          
+  LD                                                    9.59163          
+  eta_total                                             0.54668          
  -- loiter drag breakdown (CD, referenced to wing area)
-  wing_profile                                         0.022013          
-  htail                                                0.002592          
-  vtail                                                0.001724          
-  fuselage                                             0.001711          
-  nacelles                                             0.001163          
-  gear                                                 0.020334          
-  leakage                                              0.002477          
-  induced                                              0.040213          
+  wing_profile                                         0.021903          
+  propwash                                             0.001529          
+  htail                                                0.002836          
+  vtail                                                0.001331          
+  fuselage                                             0.001563          
+  nacelles                                             0.001893          
+  gear                                                 0.018722          
+  leakage                                              0.002489          
+  induced                                              0.049379          
+  trim                                                 0.001102          
  -- best-rate climb point (at throttle cap)
-  V                                                     12.8332          
-  roc                                                   2.68709          
-  grad_max                                             0.228005          
-  LD                                                    10.2207          
-  eta_total                                            0.497783          
-  P_chem                                                82.6583          
-  I_batt                                                7.65355          
+  V                                                     16.5833          
+  roc                                                    7.2179          
+  grad_max                                             0.534824          
+  LD                                                     7.8906          
+  eta_total                                             0.46716          
+  P_chem                                                196.332          
+  I_batt                                                18.1789          
  -- best glide
-  V                                                       12.25          
-  LD                                                    10.2638          
-  t                                                     100.543          
+  V                                                        12.5          
+  LD                                                    10.0146          
+  t                                                     96.1401          
 
 ======================================================================================
  6. PERFORMANCE
 ======================================================================================
  -- field / currents
-  takeoff_roll_m                                             33          
-  takeoff_roll_pavement_m                                 31.84          
-  landing_roll_m                                          50.78          
-  landing_roll_pavement_m                                 42.49          
-  stall_speed_landing_ms                                  8.989          
-  stall_onset_semispan_clean                              0.542          
+  takeoff_roll_m                                          20.18          
+  takeoff_roll_pavement_m                                 19.76          
+  landing_roll_m                                          52.08          
+  landing_roll_pavement_m                                 48.06          
+  stall_speed_landing_ms                                  8.809          
+  stall_onset_semispan_clean                              0.708          
   stall_onset_semispan_landing                            0.625          
-  CLmax_trimmed_clean                                    1.3506          
-  static_thrust_N                                         3.808          
-  max_motor_current_A                                     5.204          
-  max_battery_current_A                                     7.7          
+  CLmax_trimmed_clean                                    1.4187          
+  static_thrust_N                                         7.067          
+  max_motor_current_A                                         9          
+  max_battery_current_A                                  18.217          
  -- engine-out (one motor failed)
-  V_mc                                                  11.4917          
-  T_one                                                  1.4981          
-  yaw_moment                                             0.2171          
+  V_mc                                                   11.181          
+  T_one                                                   1.257          
+  yaw_moment                                             0.1838          
   rudder_cf                                                0.45          
-  rudder_defl_usable                                     23.896          
-  rudder_deg                                            23.8948          
-  bank_deg                                              -4.3292          
+  rudder_defl_usable                                    23.3685          
+  rudder_deg                                            23.3685          
+  bank_deg                                               -2.992          
   sideslip_deg                                                0          
-  aileron_frac                                          -0.1685          
+  aileron_frac                                          -0.1431          
   rudder_ratio                                                1          
  -- in-flight thrust (thrust AVAILABLE at the throttle cap vs. level-flight drag)
   point                                         V  T_avail    T/W    drag  excess  eta_p    rpm
-  static (V=0)                               0.00    3.808  0.415       -       -  0.000   9061
-  liftoff 1.1 Vs                            10.53    3.108  0.339   0.955   2.153  0.599   8826
-  V_mc engine-out 1.2 Vs                    11.49    2.996  0.326   0.903   2.094  0.628   8823
-  loiter                                    11.49    2.996  0.326   0.903   2.094  0.628   8823
-  best climb V_y                            12.83    2.820  0.307   0.898   1.922  0.665   8834
-  max level speed                           21.10    1.475  0.161   1.475  -0.000  0.747   9239
-  loiter (thrust REQUIRED, part throttle)   11.49    0.903  0.098   0.903   0.000  0.720   5922
+  static (V=0)                               0.00    7.067  0.759       -       -  0.000  12324
+  liftoff 1.1 Vs                            10.25    6.171  0.663   1.149   5.022  0.493  11939
+  V_mc engine-out 1.2 Vs                    11.18    6.053  0.650   1.067   4.986  0.524  11909
+  loiter                                    11.18    6.053  0.650   1.067   4.986  0.524  11909
+  best climb V_y                            16.58    5.234  0.562   1.180   4.054  0.664  11850
+  max level speed                           29.34    2.727  0.293   2.727   0.000  0.768  12712
+  loiter (thrust REQUIRED, part throttle)   11.18    0.971  0.104   0.971   0.000  0.715   5965
 
 ======================================================================================
  7. MISSION BATTERY-MASS-FRACTION BUILD-UP
 ======================================================================================
  -- segments
-  takeoff                                              0.000669          
-  climb                                                0.006221          
-  loiter                                               0.112116          
-  avionics                                             0.058049          
-  total                                                0.177055          
-  t_climb_s                                             44.6579          
-  t_total_s                                             3120.22          
-  eta_b2s_takeoff                                      0.752288          
-  battery_mass_required                                0.165725          
-  energy_required_wh                                     30.199          
-  endurance_margin                                      1.00136          
-  loiter_max_min                                         49.571          
-  airborne_max_min                                      52.0747          
+  takeoff                                              0.000951          
+  climb                                                0.005833          
+  loiter                                                0.11138          
+  avionics                                             0.056582          
+  total                                                0.174746          
+  t_climb_s                                             16.6253          
+  t_total_s                                             3085.65          
+  eta_b2s_takeoff                                      0.713916          
+  battery_mass_required                                 0.16596          
+  energy_required_wh                                    30.2417          
+  endurance_margin                                     0.999943          
+  loiter_max_min                                        49.5014          
+  airborne_max_min                                      51.4289          
 
 ======================================================================================
  8. MASS BREAKDOWN
 ======================================================================================
-  avionics_servos                                         0.264 kg        28.2%
-  battery                                               0.16595 kg        17.7%
-  landing_gear                                          0.09032 kg         9.6%
-  wing_shell                                            0.08876 kg         9.5%
-  growth_allowance                                      0.07001 kg         7.5%
-  motors                                                  0.045 kg         4.8%
-  escs                                                    0.038 kg         4.1%
-  fuselage                                              0.03702 kg         4.0%
+  avionics_servos                                         0.264 kg        27.8%
+  battery                                               0.16595 kg        17.5%
+  landing_gear                                          0.09981 kg        10.5%
+  wing_shell                                            0.09057 kg         9.5%
+  growth_allowance                                      0.07125 kg         7.5%
+  motors                                                  0.045 kg         4.7%
+  escs                                                    0.038 kg         4.0%
+  fuselage                                              0.03651 kg         3.8%
   wheel_brakes                                            0.031 kg         3.3%
   props_spinners                                         0.0276 kg         2.9%
-  nacelles                                              0.02184 kg         2.3%
-  wing_spar                                             0.02016 kg         2.2%
-  power_wiring                                          0.01409 kg         1.5%
-  htail                                                 0.01248 kg         1.3%
-  vtail                                                 0.00978 kg         1.0%
+  wing_spar                                             0.02377 kg         2.5%
+  nacelles                                              0.02089 kg         2.2%
+  htail                                                 0.01419 kg         1.5%
+  power_wiring                                           0.0141 kg         1.5%
+  vtail                                                 0.00708 kg         0.7%
   flap_servos                                                 0 kg         0.0%
   payload                                                     0 kg         0.0%
 
 ======================================================================================
  9. CONSTRAINT MARGINS  (>= 0 satisfied; ~0 = ACTIVE, i.e. this requirement sizes the design)
 ======================================================================================
-  takeoff_roll_grass                                     0.5876          
-  takeoff_roll_pavement                                  0.5754          
-  landing_roll_grass                                     0.3652          
-  landing_roll_pavement                                  0.4335          
-  span                                                   0.3644          
-  climb_rate                                             0.0748          
-  climb_gradient                                         1.7361          
-  balked_landing                                         5.1572          
-  motor_current                                          0.4218          
-  battery_current                                        0.6333          
+  takeoff_roll_grass                                     0.7477          
+  takeoff_roll_pavement                                  0.7365          
+  landing_roll_grass                                      0.349          
+  landing_roll_pavement                                  0.3591          
+  span                                                   0.3919          
+  climb_rate                                             1.8872          
+  climb_gradient                                         5.4179          
+  balked_landing                                        14.5911          
+  motor_current                                               0          ACTIVE
+  battery_current                                        0.1325          
   esc_available                                               0          ACTIVE
-  motor_station                                          0.6858          
-  spar_fits                                              0.3299          
-  tip_reynolds                                           0.0475          
-  roll_helix                                             0.1525          
-  elevator_authority                                     0.0101          ACTIVE
-  crosswind_rudder                                       0.4611          
-  crosswind_aileron                                      0.6668          
-  engine_out_aileron                                     0.7754          
+  motor_station                                          0.6716          
+  spar_fits                                              0.1782          
+  tip_reynolds                                           0.1109          
+  roll_helix                                             0.1438          
+  elevator_authority                                       0.01          ACTIVE
+  crosswind_rudder                                       0.0521          
+  crosswind_aileron                                      0.6831          
+  engine_out_aileron                                     0.8091          
   cn_beta                                                     1          
-  dutch_roll                                             0.5418          
+  dutch_roll                                             0.8571          
   spiral                                                      0          ACTIVE
   roll_mode                                                   1          
-  short_period                                           0.8549          
-  phugoid                                                0.7382          
+  short_period                                                1          
+  phugoid                                                 0.843          
   stall_speed                                                 1          
   brake_fits                                                  0          ACTIVE
   nose_gear_fits                                              0          ACTIVE
   prop_data_range                                             0          ACTIVE
   converged                                                   0          ACTIVE
-  endurance                                              0.0014          ACTIVE
+  wind_penetration                                        0.449          
+  roll_entry_sideslip                                         1          
+  spar_tube_fits                                              1          
+  spar_joiner_fits                                       0.6341          
+  main_gear_fits                                              0          ACTIVE
+  tipback                                                     0          ACTIVE
+  grass_clearance                                             0          ACTIVE
+  endurance                                             -0.0001          ACTIVE
 
 ======================================================================================
  10. INPUT RATIOS & COEFFICIENTS USED TO CALCULATE THE ABOVE (dimensionless)
 ======================================================================================
+  wind_gust_pressure_factor                                   7 -        [STANDARD] Peak (gust) velocity pressure q_p = (1 + 7 I_v) q_mean, turbulence intensity I_v = 1 / ln(z/z0) over flat terrain (EN 1991-1-4:2005 eqs. 4.7-4.8, k_I = c_0 = 1): peak wind = U(z) sqrt(1 + 7 I_v). Wind penetration: the loiter airspeed must exceed the PEAK wind at the loiter altitude (climb_altitude_m) so the aircraft always makes ground speed back toward the field, even in a gust
   min_climb_gradient                                  0.0833333 -        [STANDARD] 14 CFR 23.65 (pre-amdt 64): climb gradient >= 1:12
-  throttle_cap_margin                                      1.05 -        [DESIGN CHOICE] Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap
+  throttle_cap_margin                                      1.05 -        [DESIGN CHOICE] Thrust margin over the binding takeoff/climb requirement when sizing the throttle cap (throttle_policy 'min_cap'; with 'full' it only scales the reported throttle each requirement needs)
+  throttle_policy                                          full -        [DESIGN CHOICE] Team decision 2026-11-26 (option c): 'full' = no performance cap in normal operation (both motors full throttle for takeoff, climb, balked landing, V_max - held at the motor/battery current rating by the FC/ESC current limit when full throttle would exceed it, sizing.current_limit_cap); on a motor failure the flight controller (ESC telemetry / rpm) limits the OPERATING motor to the engine-out throttle t_eo (smallest throttle meeting oei_climb_gradient_min; pilots also brief 'throttle back on a motor failure'), and the fin/rudder is sized to hold that thrust at V_mc. 'min_cap' = old behaviour: smallest cap meeting takeoff/climb x throttle_cap_margin on both motors in every mode, fin sized at the capped thrust
+  oei_climb_gradient_min                                      0 -        [DESIGN CHOICE] One-engine-inoperative climb gradient the engine-out throttle t_eo must give at the best one-engine speed >= V_mc (stopped prop + engine-out trim drag included). 0 = can hold altitude. Reference standard 14 CFR 23.67(a) (pre-amdt 64): a twin <= 6000 lb with V_SO <= 61 kt only has to DETERMINE its OEI gradient; 1.5% at 5000 ft for V_SO > 61 kt. If even full throttle cannot reach it, t_eo = 1 and the drift-down gradient is reported and flagged - not a constraint (23.67 does not require it for this class)
   v_min_ratio                                               1.2 -        [STANDARD] Loiter/climb speeds >= 1.2 V_stall (14 CFR 23 speed margins; Raymer Ch.17)
   v_liftoff_ratio                                           1.1 -        [RAYMER] Raymer Sec. 17.8: V_TO = 1.1 V_stall
   v_touchdown_ratio                                        1.15 -        [RAYMER] Raymer Sec. 17.9: V_TD = 1.15 V_stall
@@ -756,6 +847,9 @@ Source: conceptual-design/outputs/design_point.json
   rollout_crow                                             True -        [DESIGN CHOICE] Crow on the landing rollout: FC raises both ailerons (flaps stay down) - drag + lift dump put more weight on the braked wheels
   n_crit                                                      9 -        [ESTIMATE, MEASURE] XFOIL e^N transition, 9 = standard clean conditions; printed skins/turbulence may be lower
   re_transition_A                                          1700 -        [STANDARD] Prandtl-Schlichting mixed laminar/turbulent Cf, transition Re_x = 5e5
+  propwash_turbulence_intensity                            0.01 -        [ESTIMATE] Free-stream turbulence intensity the wing sees inside the propeller slipstream, order 1% (blade-wake passage makes the boundary layer periodically turbulent: Howard, Miley & Holmes, SAE 850859, 1985). -> n_crit of the washed-strip polars by Mack's correlation (build_airfoil_polars.py)
+  polar_kink_cd_ratio                                         2 -        [DESIGN CHOICE] Section clmax (catalog.AirfoilPolar): a lift peak is the stall unless lift climbs back above it before the drag has grown by this factor. XFOIL-type lift curves at 50-150k show small kinks where the laminar bubble moves (lift dips 0.01-0.02, recovers at 1.4-1.7x the drag: e387, naca4412); past a real stall the lift only comes back on the separated branch (cd 0.1-0.3, which also never peaks again before the trust limit)
+  motor_io_speed_frac                                       0.5 -        [ESTIMATE, MEASURE] Share of the datasheet no-load current (measured at io_ref_v) that grows with speed (eddy-current/windage torque ~ omega); the rest (bearing friction + hysteresis torque) is constant. Drela, QPROP motor model: Io(omega) = Io0 + Io1 omega. MEASURE: no-load current at two voltages on the bench
   q_fuselage                                                  1 -        [RAYMER] Raymer Sec. 12.5.5 interference factor, fuselage
   q_nacelle                                                 1.5 -        [RAYMER] Raymer Sec. 12.5.5: nacelle mounted directly on wing
   q_tail                                                   1.04 -        [RAYMER] Raymer Sec. 12.5.5: conventional tail 1.04-1.05
@@ -763,12 +857,14 @@ Source: conceptual-design/outputs/design_point.json
   dq_wheel                                                 0.25 -        [RAYMER] Raymer Table 12.5: regular wheel and tire, D/q per frontal area
   dq_flat_leg                                               1.4 -        [RAYMER] Raymer Table 12.5: flat spring gear leg
   dq_round_strut                                            0.3 -        [RAYMER] Raymer Table 12.5: round strut or wire
+  dq_fork                                                     1 -        [RAYMER] Raymer Table 12.5: fork, bogey or irregular fitting 1.0-1.4 (printed nose fork)
   leak_protub_frac                                         0.05 -        [ESTIMATE] Leakage + protuberances (FPV camera, pitot, antennas), Raymer Sec. 12.5 few % of parasite
   re_tip_min                                              70000 -        [DESIGN CHOICE] Wing-tip chord Reynolds number at loiter >= 70k: below the ~7e4 critical Re, laminar separation stops reattaching and section data/stall become unreliable (Lissaman 1983, Annu. Rev. Fluid Mech. 15)
   wing_taper                                                0.6 -        [DESIGN CHOICE] Starting / screening taper ratio (Raymer Sec. 4.3.4: 0.45 is near-elliptic). The final optimizer stage chooses taper within wing_taper_bounds (5th design variable)
   wing_taper_bounds                                   [0.35, 1] -        [DESIGN CHOICE] Taper range the optimizer may use (tip chord / root chord); tip Reynolds number and the stall location are the constraints that actually limit it
   tail_cht                                                  0.5 -        [RAYMER] Raymer Table 6.4 homebuilt horizontal tail volume coefficient
-  tail_cvt                                                 0.04 -        [RAYMER] Raymer Table 6.4 homebuilt vertical tail volume coefficient
+  tail_cvt                                                 0.04 -        [RAYMER] Raymer Table 6.4 homebuilt vertical tail volume coefficient (starting fin before the lateral requirements are evaluated; a floor only with vtail_volume_floor)
+  vtail_volume_floor                                      False -        [DESIGN CHOICE] True = the fin is never smaller than the Raymer tail-volume value (tail_cvt). Off: the floor was kept only because Dutch roll and spiral were not modelled; dynamics.py now models them, and a reviewer probe (fin 0.8x / 0.5x / 0.3x, dihedral re-sized 5.5 -> 2.4 -> 0.7 deg) RAISED the Dutch-roll margin and kept the spiral and Cn_beta > 0. The modelled requirements that bound the fin from below are the engine-out trim at V_mc (lateral.fin_requirements), the Cn_beta > 0 / Dutch-roll / spiral checks, and optionally the roll-entry sideslip excursion (roll_entry_sizing; MIL-F-8785C 3.3.2.4, dynamics.fin_min_roll_entry); the site crosswind gets EASIER with a smaller fin (less weathercocking for the rudder to hold). Kept as a switch for trade studies
   ar_htail                                                    4 -        [RAYMER] Raymer Table 4.3 horizontal tail aspect ratio 3-5
   taper_htail                                               0.6 -        [RAYMER] Raymer Table 4.3 tail taper 0.3-0.6
   ar_vtail                                                  1.6 -        [RAYMER] Raymer Table 4.3 vertical tail aspect ratio 1.3-2.0
@@ -780,6 +876,7 @@ Source: conceptual-design/outputs/design_point.json
   foil_conf_min                                             0.7 -        [ESTIMATE] Minimum NeuralFoil analysis confidence trusted for the deflected-rudder section: beyond it the flow separates over the rudder and XFOIL-type methods over-predict side force
   roll_helix_min                                           0.07 -        [STANDARD] Roll performance pb/2V >= 0.07 with full aileron (Gilruth, NACA Report 755, 1943) - a non-dimensional criterion, so it scales correctly to a small UAV
   approach_speed_ratio                                      1.3 -        [RAYMER] Raymer Ch.17: approach speed = 1.3 V_stall (landing config)
+  flap_extended_speed_ratio                                None -        [STANDARD] Top of the flaps-down speed range (x V_SF, landing-config stall speed). The stabilizer must trim there at the forward CG without stalling (tailplane stall). None = 14 CFR 23.345(b) design flap speed V_F >= max(1.4 V_S, 1.8 V_SF). A number = DESIGN CHOICE: the flight controller retracts the flaperon droop above that speed (23.345(c) automatic flap load limiter)
   control_cf_grid                              [0.2, 0.25, 0.3, 0.35] -        [DESIGN CHOICE] Aileron / flap chord fractions considered (hinge must stay ahead of the thin trailing edge)
   elevator_cf_grid                             [0.25, 0.3, 0.35, 0.4, 0.45, 0.5] -        [DESIGN CHOICE] Elevator chord fractions considered
   rudder_cf_grid                               [0.3, 0.35, 0.4, 0.45, 0.5] -        [DESIGN CHOICE] Rudder chord fractions considered
@@ -789,13 +886,15 @@ Source: conceptual-design/outputs/design_point.json
   tail_efficiency                                           0.9 -        [RAYMER] Raymer Ch.16: tail dynamic-pressure ratio ~0.9 (conventional tail)
   static_margin_min                                        0.05 -        [DESIGN CHOICE] Aft CG limit: static margin >= 5% MAC
   static_margin_max                                         0.2 -        [DESIGN CHOICE] Forward CG limit: static margin <= 20% MAC (sizes the elevator)
+  aileron_servo_eta_default                                 0.6 -        [DESIGN CHOICE] Aileron servo station (fraction of semispan) for the roll/yaw inertia only when the aileron span is not sized yet; otherwise the servo sits at the aileron mid-span (dynamics.item_spreads)
   vtail_ar_eff_factor                                      1.55 -        [RAYMER] Raymer Ch.16: fin effective aspect ratio ~1.55 x geometric (fuselage/stabilizer end-plate)
   htail_sizing                                          scissor -        [DESIGN CHOICE] 'scissor': stabilizer area = smallest meeting static stability at the AFT CG and elevator control at the FORWARD CG of the computed CG band (Torenbeek/Raymer scissor plot). 'tail_volume': Raymer Table 6.4 c_HT floor + elevator (old behaviour)
+  htail_volume_floor                                      False -        [DESIGN CHOICE] True = the scissor-plot stabilizer is never smaller than the Raymer tail-volume value (tail_cht). Off: PR #1 found the c223260 stabilizer at -8.1 deg on approach, at the NACA 0009 section stall - but that was the 2-D stall applied at the GEOMETRIC tail angle (and a sweep clamped at -8 deg). The lifting-line tail model (controls.tail_state) puts the section ~3 deg below that, and tail stall is now its own requirement (trim without stalling up to the design flap speed, flap_extended_speed_ratio). With both, the floor costs ~2 g of objective (+0.07 m/s stall speed) and buys no requirement. Kept as a switch for trade studies
   cg_coverage_sigma                                           2 -        [DESIGN CHOICE] CG band covers +/- 2 sigma of the as-built CG scatter (95%)
   mass_sigma_datasheet                                     0.02 -        [ESTIMATE] 1-sigma mass scatter of datasheet parts (motors, ESCs, cells)
   mass_sigma_estimate                                       0.2 -        [ESTIMATE, MEASURE] 1-sigma mass scatter of ESTIMATE-tagged parts (until weighed)
   mass_sigma_structure                                     0.15 -        [ESTIMATE, MEASURE] 1-sigma mass scatter of printed/laminated structure (until test panels are weighed)
-  crosswind_ratio                                           0.2 -        [STANDARD] 14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing
+  crosswind_ratio                                           0.2 -        [STANDARD] 14 CFR 23.233: demonstrated 90-deg crosswind of 0.2 V_SO for takeoff/landing. Kept as a LOWER BOUND on the design crosswind (the site wind normally governs): it is the certification minimum for any field, so the aircraft stays flyable on a calmer site or a lower wind estimate
   trim_aileron_max_frac                                    0.75 -        [DESIGN CHOICE] Steady trim (engine-out, crosswind) may use at most 75% of aileron throw - the rest is kept for maneuvering and gusts
   prop_solidity                                             0.1 -        [ESTIMATE, MEASURE] Blade area / disk area of the APC E props (for stopped-prop drag). MEASURE from a blade outline
   stopped_prop_dq_per_solidity                              0.8 -        [RAYMER] Raymer Sec. 12.5: stopped (not feathered) propeller D/q = 0.8 * solidity * disk area. Set the ESC to brake the motor (a free-windmilling prop has less drag, but less yaw too)
@@ -805,24 +904,40 @@ Source: conceptual-design/outputs/design_point.json
   short_period_zeta_max                                       2 -        [STANDARD] MIL-F-8785C Level 1, Cat B: short-period damping ratio <= 2.0
   phugoid_zeta_min                                         0.04 -        [STANDARD] MIL-F-8785C Level 1: phugoid damping ratio >= 0.04
   dutch_roll_zeta_min                                      0.08 -        [STANDARD] MIL-F-8785C Level 1, Class I, Cat B/C: Dutch-roll damping ratio >= 0.08
+  roll_entry_sizing                                       False -        [DESIGN CHOICE] Team decision 2026-12-02: the flight controller coordinates turns (rudder mixed into rolls in every mode, manual RC included), so the no-rudder roll-entry sideslip check (MIL-F-8785C 3.3.2.4, below) does not size the fin; the fin is sized by the engine-out trim at V_mc. Dutch roll, spiral, roll mode and Cn_beta are still required. True = the airframe must also roll cleanly with no rudder (fin ~0.019 vs ~0.014 m^2). Always on when engine_out_sizing is off, so a physical requirement bounds the fin. The 10 deg limit below is from memory of the standard - VERIFY against MIL-F-8785C Fig. 6 before relying on it
   balked_landing_gradient_min                             0.033 -        [STANDARD] 14 CFR 23.77(a) (pre-amdt 64): balked-landing climb gradient >= 3.3% in landing configuration
+  tailcone_min_length_ratio                                 1.5 -        [DESIGN CHOICE] Shortest tail cone (bay end to fuselage end) / fuselage equivalent diameter, used if the tail arm is short
+  fus_profile_nose                             [[0, 0.2, 0.2], [0.3, 0.7, 0.72], [0.7, 0.95, 0.96], [1, 1, 1]] -        [DESIGN CHOICE] Nose fairing shape: (x / nose length, width / max width, height / max height) - the shape preliminary-design/visualize.py lofts
+  fus_profile_tail                             [[0.35, 0.62, 0.7], [1, 0.3, 0.4]] -        [DESIGN CHOICE] Tail cone shape: (x from bay end / tail-cone length, width / max width, height / max height)
+  fus_section_exponent                                      2.6 -        [DESIGN CHOICE] Fuselage cross-section = superellipse |2y/w|^n + |2z/h|^n = 1 (rounded box, the CAD/visualize shape); the fuselage wetted area integrates its perimeter along the profile
+  nacelle_profile                              [[0, 0.45], [0.12, 0.9], [0.3, 1], [0.7, 1], [1, 0.35]] -        [DESIGN CHOICE] Nacelle body of revolution: (x / nacelle length, radius / max radius) - the visualize.py shape; the wetted area integrates it, minus the band buried in the wing
+  nacelle_fwd_frac                                         0.55 -        [DESIGN CHOICE] Fraction of the nacelle length ahead of the local wing leading edge
+  motor_length_to_od                                        1.2 -        [ESTIMATE, MEASURE] Motor can length / diameter (data/motors.csv has no length; 22xx outrunners ~1.1-1.3). MEASURE
   fuselage_packing_factor                                     2 -        [DESIGN CHOICE] Bay volume / sum of component volumes (wiring, airflow, access)
   nose_length_ratio                                         0.6 -        [DESIGN CHOICE] Nose fairing length / fuselage equivalent diameter
   max_motor_station_frac                                   0.45 -        [DESIGN CHOICE] Motor station y_eng <= 0.45 b (90% semispan)
-  main_wheel                                       Du-Bro 300SL -        [DESIGN CHOICE] Main wheels (data/wheels.csv): 3 in for soft grass - lowest rolling resistance and sinkage, ~10 g/wheel more than 2 in, inside the E/Z brake fit range (see wheel trade table)
-  nose_wheel                                       Du-Bro 250SL -        [DESIGN CHOICE] Team decision 2026-11-24: 2.5 in nose wheel with 3 in mains - the nose wheel sits under the fuselage, so its diameter sets the gear height (74 mm vs 86 mm with a 3 in nose wheel)
+  main_wheel                                       Du-Bro 225SL -        [DESIGN CHOICE] Main wheels (data/wheels.csv). Wheel trade 2026-11-26 on the frozen design point with the turf rule (nothing but wheels/legs touches 2 in grass; prop tips 2 in above the grass top): the PROP TIP sets the gear height for every wheel, so a bigger wheel buys no clearance - it only adds wheel mass and, through the longer axle offset and stiffer energy-sized strap, strap mass. 2.25 in is the best objective of the brake-compatible wheels (score 1281 g vs 1325 g for the old 3 in / 2.5 in pair; grass rolling mu 0.088 vs 0.069, grass takeoff roll unchanged 33.9 m; sinkage 0.8 mm). 2 in mains do not fit the E/Z brakes (57-89 mm). NOTE: 57.2 mm is at the brake's 57 mm lower limit and the 225SL width/axle are not datasheet values - check both
+  nose_wheel                                       Du-Bro 200SL -        [DESIGN CHOICE] Nose wheel (data/wheels.csv), same trade and turf rule: the nose wheel sits under the fuselage but does not set the gear height (prop tip clearance does), so the lightest wheel wins - 2 in (score 1281 g vs 1295 g with a 2.25 in nose wheel); its fork bridge still fits under the fuselage (nose_wheel_clearance_m)
   wheel_brake                                  Du-Bro E/Z Brake -        [DESIGN CHOICE] Main-wheel brakes (data/brakes.csv): cable brakes on one micro servo (~+28 g); JP Hobby electric brakes rejected (~200 g)
-  wing_constructions                            [printed_lwpla] -        [DESIGN CHOICE] Wing constructions the search may use. Team decision 2026-11-24: print most of the aircraft in LW-PLA, including the wing (only the carbon spar, aluminum gear strap and music-wire nose strut are not printed). Add 'foam_glass' to let the search compare a hot-wire foam core + glass skin wing again
+  wing_constructions                            [printed_lwpla] -        [DESIGN CHOICE] Wing constructions the search may use. Team decision 2026-11-24: print most of the aircraft in LW-PLA, including the wing (only the carbon spar + joiner, gear hardware and an aluminum gear strap, if chosen, are not printed). Add 'foam_glass' to let the search compare a hot-wire foam core + glass skin wing again
   wing_internal_ratio                                       0.4 -        [ESTIMATE, MEASURE] Printed internal ribs/geodesic web area per wetted area. MEASURE on a printed section
   tail_internal_ratio                                       0.3 -        [ESTIMATE, MEASURE] Printed tail internal web area ratio
   fus_frames_ratio                                         0.25 -        [ESTIMATE, MEASURE] Fuselage frames/longerons mass / shell mass
-  spar_span_frac                                            0.9 -        [DESIGN CHOICE] Main spar tube length / span
+  spar_span_frac                                            0.9 -        [DESIGN CHOICE] Main spar extent / span: TWO half-span tubes (one per dihedral panel, 0.9 b/2 each, measured along the panel) joined at the root by a dihedral joiner (spar_joiner_types). Each tube must stay inside its panel's section along its whole length (constraint spar_tube_fits)
+  spar_joiner_types                            [music_wire_rod, petg_sleeve, aluminum_sleeve] -        [DESIGN CHOICE] Root dihedral joiner candidates; the lightest that carries the ULTIMATE root bending moment and fits is used. 'music_wire_rod' = bent spring-steel rod inside both tubes (d <= tube ID); 'petg_sleeve' = printed V sleeve over both tube ends (OD <= root spar depth); 'aluminum_sleeve' = bent 6061-T6 tube over both tube ends
   spar_depth_frac                                          0.85 -        [DESIGN CHOICE] Spar OD <= 85% of root airfoil thickness
   n_limit_maneuver                                          3.8 -        [STANDARD] 14 CFR 23.337 normal category limit load factor
   factor_of_safety                                          1.5 -        [STANDARD] 14 CFR 23.303 ultimate / limit
-  n_landing_limit                                             3 -        [ESTIMATE] Landing limit load factor (14 CFR 23.473 >= 2.67)
-  main_gear_load_frac                                       0.9 -        [RAYMER] Raymer Ch.11: nose gear carries 8-15% of weight
-  main_gear_material                               petg_printed -        [DESIGN CHOICE] Team decision 2026-11-24: every part 3D printed or off-the-shelf -> main gear strap printed in PETG (data/materials.csv), thickness sized from the landing load. 'aluminum_6061_t6' = bent strap from stock
+  landing_sink_unflared                                   False -        [DESIGN CHOICE] False = the 23.473(d) formula alone: the standard's design limit descent velocity, for a flared touchdown (the autopilot flares). True = never below the unflared idle-power approach descent rate (a missed flare; no standard asks for it). Trade 2026-12-02: barely changes the result (1.49 vs ~1.5-1.9 m/s)
+  landing_wing_lift_frac                               0.666667 -        [STANDARD] 14 CFR 23.473(e): wing lift <= 2/3 of the weight may be assumed throughout the landing impact. Gear energy balance 1/2 m v^2 + (W/3) delta = 1/2 k delta^2 (mains touch first -> they take 100% of the impact); the peak load replaces the old n_landing_limit ESTIMATE
+  gear_strength_criterion                         ultimate_load -        [DESIGN CHOICE] 'ultimate_load': strap stress at factor_of_safety x the peak landing load <= allowable (14 CFR 23.303 applied to the energy-balance load). 'reserve_energy': stress at the peak load of a drop at gear_reserve_sink_factor x the design sink rate <= allowable (14 CFR 23.723(b) reserve-energy drop) - for a spring strap the load grows ~ with v, so this is ~1.2x instead of 1.5x
+  gear_reserve_sink_factor                                  1.2 -        [STANDARD] 14 CFR 23.723(b) (pre-amdt 64): reserve energy absorption drop at >= 1.2 x the limit descent velocity
+  main_gear_material                                       auto -        [DESIGN CHOICE] Team decision 2026-11-26: printed PETG strap or bent 6061-T6 strap, 'whichever is best' -> 'auto' sizes every material in main_gear_materials (thinnest strap meeting the landing-energy stress, stroke and creep checks) and uses the LIGHTEST. A material name forces it
+  main_gear_materials                          [petg_printed, aluminum_6061_t6] -        [DESIGN CHOICE] Main-gear strap materials compared (data/materials.csv: density, Young's modulus, allowable, long-term allowable)
+  nose_load_vertical_factor                                2.25 -        [STANDARD] 14 CFR 23.499 (pre-amdt 64) nose-wheel supplementary conditions: vertical = 2.25 x the static nose load (static reaction at the forward CG, from the gear geometry)
+  nose_load_drag_factor                                     0.8 -        [STANDARD] 14 CFR 23.499(a): aft (drag) load = 0.8 x vertical, at the axle
+  nose_load_side_factor                                     0.7 -        [STANDARD] 14 CFR 23.499(c): side load = 0.7 x vertical, at ground contact
+  nose_gear_x_frac                                          0.8 -        [DESIGN CHOICE] Nose-gear axle station / nose fairing length
   spar_from_catalog                                        True -        [DESIGN CHOICE] Spar = lightest off-the-shelf carbon tube in data/carbon_tubes.csv that carries the load and fits the root (False = any diameter/wall, the old idealized sizing)
   nose_gear_type                                   printed_petg -        [DESIGN CHOICE] 'printed_petg': printed PETG leg + wheel fork (sized from the nose load, min diameter below), printed mounting/bearing blocks + steering arm, off-the-shelf bolts and axle. 'catalog': shortest off-the-shelf steerable assembly in data/nose_gear.csv (Du-Bro, 55-62 g). 'music_wire': bent wire + steering block
   prop_mass_exponent                                        2.2 -        [ESTIMATE] prop mass ~ D^2.2
@@ -839,6 +954,9 @@ Source: conceptual-design/outputs/design_point.json
  11. OTHER INPUTS (dimensional)
 ======================================================================================
   field_elevation_m                                           0 m        [SITE] Set to your flying field elevation (ISA)
+  site_wind_10m_ms                                         3.98 m/s      [SITE, MEASURE] Design mean wind at 10 m: 8.9 mph, the windiest month of the Dec-May flying season at Moffett Federal Airfield (Mountain View, CA): mean hourly wind at 10 m Dec 7.7, Jan 7.4, Feb 7.7, Mar 8.0, Apr 8.4, May 8.9 mph (Weather Spark, MERRA-2 reanalysis). Team input: 'We aren't going to fly in windy conditions, but it should handle some wind' -> nominal (mean) winter/spring wind, not a gust or storm value. MEASURE: hand anemometer at the field (and note the height it is held at)
+  wind_z0_m                                                0.03 m        [SITE] Surface roughness length of the field: flat open grass, WMO-No. 8 Guide to Meteorological Instruments (2008), Annex 5.B Davenport classification class 'open' (z0 = 0.03 m). Log wind profile U(z) = U10 ln(z/z0) / ln(10/z0)
+  crosswind_height_m                                          1 m        [DESIGN CHOICE] Height of the crosswind held in the landing trim: the decrab height (~1 m, about one span, where the pilot or autoland aligns the fuselage with the runway and starts the wing-low sideslip held to touchdown). The wind there is the largest the slip sees (log profile: 0.60 U10, vs 0.33 U10 at the ~0.2 m wing height on the ground). Trimmed there at the approach speed (the flare starts there) and again at touchdown with the wind at the wing height and the touchdown speed (lateral.crosswind_trim)
   isa_temp_offset_K                                          15 K        [DESIGN CHOICE] Hot day ISA+15 K (30 C at sea level): lower density -> conservative takeoff/climb
   climb_altitude_m                                          120 m        [DESIGN CHOICE] 400 ft AGL recreational ceiling
   min_roc_ms                                              1.524 m/s      [STANDARD] 14 CFR 23.65 (pre-amdt 64): all-engine ROC >= 300 ft/min
@@ -849,7 +967,10 @@ Source: conceptual-design/outputs/design_point.json
   grass_ref_wheel_load_n                                    3.8 N        [DESIGN CHOICE] Reference wheel load (one main wheel of the v1 design)
   brake_delay_s                                               1 s        [RAYMER] Raymer Sec. 17.9: free roll before the brakes act (~1 s small aircraft, 3 s large)
   crow_aileron_up_deg                                        20 deg      [DESIGN CHOICE] Aileron up-deflection for crow (further limited by NeuralFoil confidence)
+  grass_height_m                                           0.05 m        [SITE, MEASURE] Height of the mown turf (grass top above the soil). Team requirement: on turf nothing but the wheels and gear legs/fork may touch the grass (fuselage, nacelles, prop tips, tail clear the grass TOP in the static stance and at the liftoff attitude; wheel sinkage + static gear sag included). 2 in = typical cool-season turf / sports-field mowing height (Penn State Extension, NC State TurfFiles: athletic fields 1-2.5 in, lawns 2-3.5 in). MEASURE the field
   roughness_k_m                                           3e-05 m        [ESTIMATE, MEASURE] Printed LW-PLA surface; cf. Raymer Table 12.4 (camouflage paint 1.0e-5 m)
+  aero_v_ref_ms                                              12 m/s      [DESIGN CHOICE] Reference airspeed for the section lift slopes, zero-lift angles and cm0 that build the lifting line (one solve per configuration, so they cannot follow every flight speed). ~ the loiter speed (11.5 m/s at the c223260 design); between 60k and 300k chord Re the slopes change by a few % only
+  polar_alpha_max_deg                                        25 deg      [DESIGN CHOICE] Top of the NeuralFoil alpha sweep: past the first lift peak (section stall) at every Re in the table
   rudder_max_deg                                             25 deg      [DESIGN CHOICE] Maximum rudder deflection (servo throw)
   aileron_max_deg                                            20 deg      [DESIGN CHOICE] Aileron throw (each direction)
   flap_max_deg                                               40 deg      [DESIGN CHOICE] Maximum landing flap deflection (further limited by analysis confidence)
@@ -870,9 +991,17 @@ Source: conceptual-design/outputs/design_point.json
   spiral_t2_min_C_s                                          12 s        [STANDARD] MIL-F-8785C Level 1, Cat C (approach/landing): spiral time to double amplitude >= 12 s
   roll_tau_max_B_s                                          1.4 s        [STANDARD] MIL-F-8785C Level 1, Class I, Cat B: roll-mode time constant <= 1.4 s
   roll_tau_max_C_s                                            1 s        [STANDARD] MIL-F-8785C Level 1, Class I, Cat C: roll-mode time constant <= 1.0 s
+  roll_entry_beta_max_deg                                    10 deg      [STANDARD] MIL-F-8785C 3.3.2.4 sideslip excursions, Level 1, Cat B and C: in a rudder-pedals-free roll entry with a step aileron input, (adverse) sideslip increment / k <= 10 deg, k = commanded / required roll performance (3.3.4). Bounds the fin from below (dynamics.fin_min_roll_entry); proverse-sideslip limit not checked
+  roll_entry_window_s                                         2 s        [STANDARD] MIL-F-8785C 3.3.2.4: sideslip measured within 2 s or one half-period of the Dutch roll, whichever is greater
+  roll_perf_B                                         [60, 1.7] (deg, s) [STANDARD] MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat B: bank change 60 deg in 1.7 s (defines k for 3.3.2.4)
+  roll_perf_C                                         [30, 1.3] (deg, s) [STANDARD] MIL-F-8785C 3.3.4 Table IXa, Class I, Level 1, Cat C: bank change 30 deg in 1.3 s (defines k for 3.3.2.4)
   prop_fuselage_clearance_m                               0.025 m        [DESIGN CHOICE] Prop tip to fuselage side (1 in)
-  prop_ground_clearance_m                                  0.05 m        [DESIGN CHOICE] Prop tip to ground on grass (2 in)
-  nose_wheel_clearance_m                                   0.01 m        [DESIGN CHOICE] Gap between the top of the nose wheel and the fuselage bottom (the nose wheel sits directly under the fuselage, so the fuselage must be at least nose-wheel diameter + this above the ground)
+  prop_ground_clearance_m                                  0.05 m        [DESIGN CHOICE] Prop tip to the ground (2 in); on turf measured from the grass TOP (grass_height_m above the soil), with the wheel sinkage and the static gear sag included
+  wing_le_min_behind_nose_m                               0.005 m        [DESIGN CHOICE] Smallest distance from the nose tip to the wing root leading edge (wing-station clamp)
+  prop_adapter_gap_m                                       0.01 m        [ESTIMATE] Prop disc ahead of the motor-mount face (prop adapter / backplate)
+  esc_offset_behind_motor_m                               0.035 m        [ESTIMATE] ESC centre behind the motor rear face (half an ESC length + wiring gap)
+  power_wire_slack_m                                       0.05 m        [ESTIMATE] Power-lead length per conductor beyond the computed route (nacelle -> wing root -> bay centre): connectors, slack
+  nose_wheel_clearance_m                                   0.01 m        [DESIGN CHOICE] Gap between the top of the nose wheel and the fuselage bottom (the nose wheel sits directly under the fuselage, so the fuselage must be at least nose-wheel diameter + this above the ground). It holds the printed fork bridge: >= nose_fork_tire_gap_m + fork bridge thickness (checked)
   internal_clearance_m                                    0.005 m        [DESIGN CHOICE] Gap around the payload bay contents, per side
   pi_stack_height_m                                        0.03 m        [DESIGN CHOICE] Pi 5 + cooler stacked above the battery tray
   nacelle_extra_len_m                                      0.07 m        [DESIGN CHOICE] Nacelle length beyond motor: ESC + fairing
@@ -881,10 +1010,24 @@ Source: conceptual-design/outputs/design_point.json
   tail_skin_t_m                                         0.00045 m        [DESIGN CHOICE] Single-wall LW-PLA tail skin
   fus_skin_t_m                                           0.0006 m        [DESIGN CHOICE] LW-PLA fuselage wall
   nacelle_skin_t_m                                       0.0006 m        [DESIGN CHOICE] LW-PLA nacelle wall
+  spar_joiner_insertion_m                                  0.05 m        [DESIGN CHOICE] Joiner engagement in/over EACH tube. Rule of thumb kept (justification: the moment passes as a bearing couple ~M/insertion; 50 mm = ~8 tube diameters keeps that bearing force ~1.5x the tube's own bending shear, the usual RC joiner engagement; no bearing-strength data for the pultruded tube). TEST a joint to failure
+  spar_skin_clearance_m                                 0.00045 m        [DESIGN CHOICE] Spar tube to the outer wing surface, everywhere along the tube: one wing skin (wing_skin_t_m)
   spar_min_wall_m                                        0.0005 m        [DESIGN CHOICE] Thinnest practical carbon tube wall
   spar_min_od_m                                           0.006 m        [DESIGN CHOICE] Smallest spar tube OD (handling stiffness)
   gust_ude_ms                                             15.24 m/s      [STANDARD] 14 CFR 23.341: 50 ft/s derived gust at V_C
+  landing_sink_k_fps                                        4.4 ft/s     [STANDARD] 14 CFR 23.473(d) (pre-amdt 64): limit descent velocity V = 4.4 (W/S)^0.25 ft/s, W/S in lb/ft^2, <= 10 ft/s. Its 7 ft/s FLOOR is not used: it covers manned-GA pilot technique. Design sink rate = the formula value, but never less than the unflared idle-power approach descent rate the model computes (V_app sin(glide angle))
+  landing_sink_max_fps                                       10 ft/s     [STANDARD] 14 CFR 23.473(d): descent velocity need not exceed 10 ft/s
+  main_tyre_k_n_per_m                                     10000 N/m      [ESTIMATE, MEASURE] Vertical spring rate of one main foam tyre (10 N/mm = 1 kg squashes it 1 mm: the STIFF, conservative end for foam RC wheels), in series with its strap leg in the landing energy balance. None = rigid tyre: the strap alone absorbs the impact (trade 2026-12-02: 12.7 mm PETG strap, 76 g; 10 / 5 / 2.5 N/mm -> 3.2 / 2.8 / 2.4 mm 6061-T6, 42 / 36 / 31 g). MEASURE: press a wheel onto a kitchen scale with a flat block, read force vs squash at 2-3 loads (N per m of squash)
   gear_plate_width_m                                       0.02 m        [DESIGN CHOICE] Main-gear strap width
+  main_leg_angle_deg                                         45 deg      [DESIGN CHOICE] Main-gear strap legs: angle from the vertical (front view)
+  main_axle_hub_gap_m                                     0.004 m        [DESIGN CHOICE] Leg face to wheel hub along the axle (inner collar/washer): the wheel centre sits half a wheel width + this outboard of the leg end, and that offset is a bending arm of the leg
+  gear_strap_t_max_m                                       0.03 m        [DESIGN CHOICE] Thickest main-gear strap the sizing considers
+  main_gear_hardware_mass_kg                              0.012 kg       [ESTIMATE, MEASURE] Main gear hardware: 2 x 4 mm steel axle bolts + nuts (~4 g each), 4 wheel collars (~0.8 g each), 2 x M3 nylon strap mounting bolts + nuts (~0.3 g each). WEIGH
+  nose_mount_depth_m                                       0.03 m        [DESIGN CHOICE] Nose leg length inside the fuselage (steering bearing block above the fuselage bottom)
+  nose_fork_tire_gap_m                                    0.005 m        [DESIGN CHOICE] Printed fork: tyre to fork-bridge gap (grass, mud)
+  nose_fork_side_gap_m                                    0.002 m        [DESIGN CHOICE] Printed fork: tyre side to tine gap
+  music_wire_min_d_m                                     0.0025 m        [DESIGN CHOICE] Thinnest music-wire nose strut considered (3/32 in, handling)
+  music_wire_bend_allowance_m                              0.04 m        [DESIGN CHOICE] Extra music-wire length for the coil + mounting bend and the axle leg
   printed_nose_leg_min_d_m                                0.008 m        [DESIGN CHOICE] Minimum printed nose-leg diameter: the nose sizing load is an ESTIMATE and printed legs break at layer lines (print the leg lying flat so the layers run along it)
   printed_fork_section_m                         [0.008, 0.004] m        [DESIGN CHOICE] Printed nose-wheel fork tine/bridge section (w x t)
   printed_nose_mount_mass_kg                              0.006 kg       [ESTIMATE, MEASURE] Printed PETG mounting/bearing blocks + steering arm for the nose leg. WEIGH

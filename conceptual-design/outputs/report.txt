@@ -1,240 +1,288 @@
-[--evaluate] re-evaluated the saved design point (no search)
+[B0] 1177 motor/prop/battery-family combinations pass the static check   [    4 s]
+[A ] 222 screens; airframe technology ranking (best screened score = mass + stall-speed worth, kg):   [  521 s]
+       sd7062    printed_lwpla    1.408
+       naca4412  printed_lwpla    1.422
+       clarky    printed_lwpla    1.429
+       s4083     printed_lwpla    1.442
+       sd7037    printed_lwpla    1.446
+       e387      printed_lwpla    1.447
+[B ] screened 3531 designs, 3523 feasible   [ 7940 s]
+[C ] refined 36 candidate x control-configuration designs (multi-start SLSQP), 36 feasible   [15424 s]
+[D ] 40 feasible designs with real catalog batteries (of 42)   [18435 s]
+[T ] twist / tip-airfoil refinement: 18 designs   [21943 s]
+[F ] twist trade study (tip airfoil x washout, each re-optimized) ...
+[G ] stall-speed trade study (lightest design at each stall-speed cap) ...
+[I ] taper trade study (fixed taper ratios, each re-optimized) ...
+[J ] a trade-study design beats the search result: score 1.21398 vs 1.21467 kg (Cobra C-2204/40 + APC 6x6E | 3S1P Molicel P28A (18650) | sd7062 printed_lwpla | flaperons, x = (0.12988, 6.40676, 2.67972)) -> adopted as the design point
 [H ] wheel trade study ...
 [E ] sensitivity study ...
 
 ==============================================================================
  CONCEPTUAL DESIGN POINT  (min  mass + 30 g per m/s of stall speed, meeting every requirement)
 ==============================================================================
- Objective 1.2057 kg = mass 0.9360 kg + 30 g/(m/s) x V_stall 8.99 m/s (landing config, trimmed at forward CG)
- Takeoff mass 0.936 kg   W/S 72.1 N/m^2   P/W 5.2 W/N (installed shaft)   search 2 s
+ Objective 1.2140 kg = mass 0.9497 kg + 30 g/(m/s) x V_stall 8.81 m/s (landing config, trimmed at forward CG)
+ Takeoff mass 0.950 kg   W/S 71.7 N/m^2   P/W 12.6 W/N (installed shaft)   search 21945 s
  Atmosphere: 0 m, ISA+15 K, rho = 1.1644 kg/m^3
+ VERDICT: FEASIBLE - meets all 38 constraints
 
  REQUIREMENTS / CONSTRAINTS                         value        limit    margin
-  Endurance (loiter only, not counting climb)       49.6 min    >= 49.5    +0.1%  ACTIVE
+  Endurance (loiter only, not counting climb)       49.5 min    >= 49.5    -0.0%  ACTIVE
     (requirement 45 min + 10% design margin)                             
-    total airborne time                             52.1 min             
-  Takeoff ground roll (soft grass)                    33.0 m      <= 80   +58.8%
-  Takeoff ground roll (pavement)                      31.8 m      <= 75   +57.5%
-  Landing ground roll (soft grass, braked)            50.8 m      <= 80   +36.5%
-  Landing ground roll (pavement, braked)              42.5 m      <= 75   +43.3%
-  Balked-landing climb gradient                        0.203   >= 0.033  +515.7%
-  Wingspan                                           0.953 m     <= 1.5   +36.4%
-  Climb rate (at throttle cap)                      2.69 m/s    >= 2.50    +7.5%
-  Climb gradient                                       0.228   >= 0.083  +173.6%
-  Motor current (max)                                  5.2 A       <= 9   +42.2%
-  Battery current (max)                                7.7 A      <= 21   +63.3%
-  Spar stress / allowable (ultimate load)               0.67        < 1   +33.0%
-  Tip Reynolds number at loiter                          73k     >= 70k    +4.8%
-  Roll helix pb/2V (approach)                          0.081    >= 0.07   +15.3%
+    vs the 45 min requirement                                   >= 45.0   +10.0%
+    total airborne time                             51.4 min             
+  Takeoff ground roll (soft grass)                    20.2 m      <= 80   +74.8%
+  Takeoff ground roll (pavement)                      19.8 m      <= 75   +73.6%
+  Landing ground roll (soft grass, braked)            52.1 m      <= 80   +34.9%
+  Landing ground roll (pavement, braked)              48.1 m      <= 75   +35.9%
+  Balked-landing climb gradient                        0.515   >= 0.033  +1459.1%
+  Wingspan                                           0.912 m     <= 1.5   +39.2%
+  Climb rate (at throttle cap)                      7.22 m/s    >= 2.50  +188.7%
+  Climb gradient                                       0.535   >= 0.083  +541.8%
+  Motor current (max)                                  9.0 A       <= 9    -0.0%  ACTIVE
+  Battery current (max)                               18.2 A      <= 21   +13.3%
+  Spar stress / allowable (ultimate load)               0.82        < 1   +17.8%
+  Tip Reynolds number at loiter                          78k     >= 70k   +11.1%
+  Roll helix pb/2V (approach)                          0.080    >= 0.07   +14.4%
   Elevator authority (forward CG)                      1.01x       >= 1    +1.0%  ACTIVE
-  Crosswind rudder (0.2 V_SO)                           0.54 <= 1 of usable   +46.1%
-  Crosswind aileron                                      25%     <= 75%   +66.7%
-  Engine-out aileron                                     17%     <= 75%   +77.5%
-  Directional stability Cn_beta                    0.044/rad        > 0  +100.0%
+  Crosswind rudder (site wind)                          0.95 <= 1 of usable    +5.2%
+  Crosswind aileron                                      24%     <= 75%   +68.3%
+  Engine-out aileron                                     14%     <= 75%   +80.9%
+  Directional stability Cn_beta                    0.029/rad        > 0  +100.0%
+  ESC in the catalog for the current / cells             yes        yes     ok
+  Motor station (fraction of span)                   0.148 b   <= 0.450   +67.2%
+  Dutch-roll damping (MIL-F-8785C)                               margin   +85.7%
+  Spiral mode time-to-double (MIL-F-8785C)                       margin    +0.0%  ACTIVE
+  Roll-mode time constant (MIL-F-8785C)                          margin  +100.0%
+  Pitch short-period damping                                     margin  +100.0%
+  Phugoid damping                                                margin   +84.3%
+  Landing stall speed (cap)                         8.81 m/s       none  +100.0%
+  Wheel brake fits the main wheel                        yes        yes     ok
+  Nose gear fits the fuselage                            yes        yes     ok
+  Prop inside the APC data RPM range                     yes        yes     ok
+  Sizing loop converged                                  yes        yes     ok
+  Loiter speed over the wind at altitude                         margin   +44.9%
+  Roll-entry sideslip, no rudder (if required)                   margin  +100.0%
+  Spar tubes inside the wing section                             margin  +100.0%
+  Spar dihedral joiner strength                                  margin   +63.4%
+  Main gear strap (landing energy, stroke, creep)                 margin    +0.0%  ACTIVE
+  Tip-back angle after static gear sag                           margin    -0.0%  ACTIVE
+  Only the wheels touch the grass (turf)                         margin    -0.0%  ACTIVE
+
+ VERDICT: FEASIBLE - meets all 38 constraints
 
  CONFIGURATION
-  Wing   S=0.1273 m^2  b=0.953 m  AR=7.14  taper=0.618  c_root=165 mm  c_tip=102 mm  MAC=136 mm
-         airfoil sd7062 (root t/c 0.140) -> sd7062 at the tip, washout 1.12 deg   construction: printed_lwpla   span efficiency e 0.967
-         spar: carbon tube OD 6.0 mm x 1.00 mm wall  (n_limit 3.93, ultimate 5.90, V_C 19.0 m/s)
-  H-tail S=0.0195 m^2  span=279 mm  tail arm=321 mm  (sized by scissor plot (elevator at forward CG); Raymer tail-volume value 0.0270)
-  Fin    S=0.0153 m^2  height=156 mm  (sized by coupled engine-out trim; volume-coeff value 0.0151, engine-out needs 0.0153)
-  Fuselage L=540 mm  67 x 60 mm section  bay 134 mm
-  Motors at y=+/-135 mm   gear height 74 mm  track 214 mm
+  Wing   S=0.1299 m^2  b=0.912 m  AR=6.41  taper=0.640  c_root=174 mm  c_tip=111 mm  MAC=145 mm
+         airfoil sd7062 (root t/c 0.140) -> sd7062 at the tip, washout 2.00 deg   construction: printed_lwpla   span efficiency e 0.969
+         spar: carbon tube OD 6.0 mm x 1.00 mm wall  (n_limit 4.97, ultimate 7.46, V_C 20.8 m/s)
+  H-tail S=0.0222 m^2  span=298 mm  tail arm=388 mm  (sized by scissor plot (elevator at forward CG); Raymer tail-volume value 0.0242)
+  Fin    S=0.0111 m^2  height=133 mm  (sized by coupled engine-out trim; volume-coeff value 0.0122, engine-out needs 0.0111)
+  Fuselage L=596 mm  67 x 60 mm section  bay 134 mm
+  Motors at y=+/-135 mm   gear height 92 mm  track 222 mm
 
  CONTROL SURFACES  (sized from requirements; NeuralFoil on the deflected sections)
   Configuration: flaperons
-  Flaperons: 34-453 mm from centerline (7%-95% semispan), 25% chord, +/-10 deg -> pb/2V 0.081 (req >= 0.07)
-  Flaperon droop: 34-453 mm (7%-95%), 25% chord, 14 deg for landing -> CLmax 1.386 clean / 1.605 landing, V_stall 9.58 -> 8.99 m/s
-  Elevator: 25% chord, 95% span, up to 25 deg up trusted (flare 24, approach 0, takeoff 25); authority 1.01x required (landing trim 1.76, approach 1.01, takeoff 1.46)
-  Rudder:   45% chord, 90% height; engine-out needs 23.9 deg of 23.9 trusted, crosswind 13.8 deg
-  Stabilizer 0.0195 m^2 (tail-volume value 0.0270)
-  Neutral point 36.6% MAC (fuselage moves it -1.1%); CG band 25.1%-31.6% MAC (static margin 11.6%-5.0%)
-  Incidence: wing +7.64 deg, stabilizer +2.04 deg (decalage +5.60) relative to the fuselage axis
-  Takeoff: stance, nose-up ground stance 2.1 deg
-  Stall starts at 54% semispan (clean), 62% (landing)
+  Flaperons: 34-433 mm from centerline (7%-95% semispan), 25% chord, +/-10 deg -> pb/2V 0.080 (req >= 0.07)
+  Flaperon droop: 34-433 mm (7%-95%), 25% chord, 14 deg for landing -> CLmax 1.434 clean / 1.633 landing, V_stall 9.32 -> 8.81 m/s
+  Elevator: 45% chord, 95% span, up to 24 deg up trusted (flare 23, approach 20, takeoff 24, flap speed 18); authority 1.01x required (landing trim 2.50, approach 3.40, takeoff 1.01, flaps-down trim at V_F 3.59)
+  Flaps-down speed range up to V_F 15.9 m/s (stabilizer -9.6 deg there, -6.4 deg on approach - trims without stalling)
+  Rudder:   45% chord, 90% height; engine-out needs 23.4 deg of 23.4 trusted, crosswind 14.8 deg
+  Stabilizer 0.0222 m^2 (tail-volume value 0.0242)
+  Neutral point 39.8% MAC (fuselage moves it -1.1%); CG band 27.9%-34.8% MAC (static margin 11.9%-5.0%)
+  Incidence: wing +8.87 deg, stabilizer +4.75 deg (decalage +4.12) relative to the fuselage axis
+  Takeoff: stance, nose-up ground stance 2.3 deg
+  Stall starts at 71% semispan (clean), 63% (landing)
 
  BALANCE  (CG band from the as-built scatter; scissor plot hangs it from the aft limit)
-  as-built CG scatter 1-sigma 2.1 mm; x2 = 4.2 mm, battery slide corrects 1.8 mm, balancing accuracy +/-2.0 mm
-  -> CG band 8.9 mm = 6.6% MAC (was 15% MAC from the fixed 5-20% static-margin range)
-  stability line: aft CG 31.6% MAC = NP 36.6% - 5%;  control line: forward CG 25.1% MAC (elevator 1.01x required)
-  wing placed at x_qc 122 mm so the nominal CG (126 mm, 28.3% MAC) sits mid-band
-  biggest scatter contributors: Hinges / horns / pushrods / fasteners (tail half) (1.03 mm), nose gear + wheel (0.77 mm), horizontal tail (0.72 mm), props + spinners (0.70 mm), fuselage shell (0.66 mm)
+  as-built CG scatter 1-sigma 2.4 mm; x2 = 4.7 mm, battery slide corrects 1.7 mm, balancing accuracy +/-2.0 mm
+  -> CG band 10.0 mm = 6.9% MAC (was 15% MAC from the fixed 5-20% static-margin range)
+  stability line: aft CG 34.8% MAC = NP 39.8% - 5%;  control line: forward CG 27.9% MAC (elevator 1.01x required)
+  wing placed at x_qc 126 mm so the nominal CG (135 mm, 31.3% MAC) sits mid-band
+  biggest scatter contributors: Hinges / horns / pushrods / fasteners (tail half) (1.21 mm), horizontal tail (0.97 mm), main gear + wheels (0.75 mm), props + spinners (0.73 mm), fuselage shell (0.73 mm)
 
  COUPLED LATERAL-DIRECTIONAL TRIM  (side force + roll + yaw solved together)
-  derivatives /rad: Cn_beta +0.044 (fuselage -0.009), Cl_beta -0.133 (wing height -0.013, dihedral -0.106), CY_beta -0.232, full aileron Cl 0.0760 / adverse Cn -0.0033
+  derivatives /rad: Cn_beta +0.029 (fuselage -0.010), Cl_beta -0.090 (wing height -0.019, dihedral -0.063), CY_beta -0.166, full aileron Cl 0.0754 / adverse Cn -0.0038
   case                             V   bank   slip  aileron  rudder  usable  fin a
-  engine-out (right motor dead)  11.5   -4.3   -0.0     -17%   +23.9    23.9   -0.0
-  crosswind 0.2 V_SO from right  11.7   +1.1   +8.8     +25%   +13.8    25.0   +7.6
-  engine-out: 1.50 N live motor + 0.11 N stopped-prop drag at 11.5 m/s -> yaw 0.217 N.m; slipstream roll 0.063 N.m (+4.5 m/s over the wing). Fin needed 0.0153 m^2 (45% rudder)
+  engine-out (right motor dead)  11.2   -3.0   -0.0     -14%   +23.4    23.4   -0.0
+  crosswind 2.4 m/s from right  11.5   +1.4  +12.1     +24%   +14.8    15.4   +8.5
+  engine-out throttle: the FC limits the live motor to 0.59 ESC duty -> one-engine climb gradient +0.0% at 11.2 m/s (required >= 0.0%; full throttle would give +22.9%)
+  engine-out: 1.26 N live motor + 0.11 N stopped-prop drag at 11.2 m/s -> yaw 0.184 N.m; slipstream roll 0.057 N.m (+4.0 m/s over the wing). Fin needed 0.0111 m^2 (45% rudder)
 
  DYNAMIC STABILITY  (linear modes; MIL-F-8785C Level 1, Class I)
-  dihedral 5.53 deg each panel (smallest meeting the spiral requirement); Ixx 15.1, Izz 21.3 g.m^2
+  dihedral 3.35 deg each panel (smallest meeting the spiral requirement); Ixx 15.4, Izz 23.2 g.m^2
   condition      V  DR zeta  DR wn  zeta.wn DR period  spiral T2  roll tau
-  loiter      11.5    0.123   5.65     0.70     1.12s     20.0 s    0.054s
-  approach    11.7    0.128   5.70     0.73     1.11s     34.5 s    0.053s
-  pitch, forward CG: short period zeta 0.56, wn 12.2 rad/s (static margin 11.6%)
-  pitch, aft CG    : short period zeta 0.75, wn 9.0 rad/s (static margin 5.0%)
-  phugoid: period 5.2 s, zeta 0.070   (short period 0.3-2.0, phugoid >= 0.04)
+  loiter      11.2    0.149   4.41     0.66     1.44s     20.0 s    0.063s
+  approach    11.5    0.149   4.45     0.66     1.43s     30.5 s    0.061s
+  pitch, forward CG: short period zeta 0.67, wn 10.1 rad/s (static margin 11.9%)
+  pitch, aft CG    : short period zeta 0.88, wn 7.7 rad/s (static margin 5.0%)
+  phugoid: period 5.1 s, zeta 0.074   (short period 0.3-2.0, phugoid >= 0.04)
   requirements: zeta >= 0.08, zeta.wn >= 0.15 rad/s; spiral T2 >= 20 s (loiter) / 12 s (approach); roll tau <= 1.4 / 1.0 s
 
  LANDING / APPROACH  (stall speeds trimmed at the forward CG; deflected-surface drag included)
-  V_stall landing 8.99 m/s (wing CLmax 1.605, trimmed 1.533); touchdown 10.3 m/s; approach 11.7 m/s
-  approach trim: tail CL -0.520, elevator +0.2 deg, trim drag 95 counts; glide (motors idle) 6.9 deg; balked-landing gradient 0.203
-  wheels: grass rolling mu 0.068 (main 0.070, nose 0.047); braked 0.185 grass / 0.274 pavement
-  braked roll: grass 50.8 m, pavement 42.5 m (after 1 s free roll)
+  V_stall landing 8.81 m/s (wing CLmax 1.633, trimmed 1.587); touchdown 10.1 m/s; approach 11.5 m/s
+  approach trim: tail CL -0.348, elevator +3.2 deg, trim drag 58 counts; glide (motors idle) 6.6 deg; balked-landing gradient 0.515
+  wheels: grass rolling mu 0.086 (main 0.085, nose 0.088); braked 0.153 grass / 0.184 pavement
+  braked roll: grass 52.1 m, pavement 48.1 m (after 1 s free roll)
 
  PROPULSION (selected from catalogs)
   2 x Cobra C-2204/40   2 x APC 6x6E   2 x Hobbywing Skywalker 20A V2
   Battery: 3S1P Molicel P28A (18650)  30.2 Wh  166 g  U=182 Wh/kg  K=0.85
-  THROTTLE CAP 0.651 (max ESC duty) - set as the max output on BOTH motor channels in the flight controller so it applies in every mode, incl. manual
-  Static (capped): thrust 3.8 N (T/W 0.41)  4.4 A/motor  9061 rpm
+  THROTTLE: full throttle in normal flight, held at 0.958 ESC duty by the motor/battery current limit (set the ESC / FC current limit to the rating - a hardware limit, not a performance cap). On a motor failure the FC limits the live motor to 0.59 ESC duty (engine-out throttle; the fin is sized for it)
+  Static (capped): thrust 7.1 N (T/W 0.76)  7.8 A/motor  12324 rpm
   Avionics load 8.6 W
 
  IN-FLIGHT THRUST (at the throttle cap; APC data at each airspeed)
   point                                   V m/s T avail N    T/W  drag N  excess  eta_p    rpm  I_mot  I_bat
-  static (V=0)                             0.00     3.808  0.415       -       -  0.000   9061   4.44   6.70
-  liftoff 1.1 Vs                          10.53     3.108  0.339   0.955   2.153  0.599   8826   5.19   7.69
-  V_mc engine-out 1.2 Vs                  11.49     2.996  0.326   0.903   2.094  0.628   8823   5.20   7.70
-  loiter                                  11.49     2.996  0.326   0.903   2.094  0.628   8823   5.20   7.70
-  best climb V_y                          12.83     2.820  0.307   0.898   1.922  0.665   8834   5.17   7.65
-  max level speed                         21.10     1.475  0.161   1.475  -0.000  0.747   9239   3.87   5.95
-  loiter (thrust REQUIRED, part throttle)  11.49     0.903  0.098   0.903   0.000  0.720   5922      -   2.72
+  static (V=0)                             0.00     7.067  0.759       -       -  0.000  12324   7.78  15.86
+  liftoff 1.1 Vs                          10.25     6.171  0.663   1.149   5.022  0.493  11939   8.76  17.75
+  V_mc engine-out 1.2 Vs                  11.18     6.053  0.650   1.067   4.986  0.524  11909   8.83  17.89
+  loiter                                  11.18     6.053  0.650   1.067   4.986  0.524  11909   8.83  17.89
+  best climb V_y                          16.58     5.234  0.562   1.180   4.054  0.664  11850   8.98  18.18
+  max level speed                         29.34     2.727  0.293   2.727   0.000  0.768  12712   6.77  13.92
+  loiter (thrust REQUIRED, part throttle)  11.18     0.971  0.104   0.971   0.000  0.715   5965      -   2.74
 
  AERODYNAMICS
-  V_stall 9.58 m/s (CLmax 1.386)  V_loiter 11.49 m/s  V_max 21.1 m/s  best glide L/D 10.26
-  Polar fit CD0 0.0472  K 0.0521   inviscid e 0.967
-  Drag at loiter (counts): wing_profile 220, htail 26, vtail 17, fuselage 17, nacelles 12, gear 203, leakage 25, induced 402  = 922
+  V_stall 9.32 m/s (CLmax 1.434)  V_loiter 11.18 m/s  V_max 29.3 m/s  best glide L/D 10.01
+  Polar fit CD0 0.0450  K 0.0568   inviscid e 0.969
+  Drag at loiter (counts): wing_profile 219, propwash 15, htail 28, vtail 13, fuselage 16, nacelles 19, gear 187, leakage 25, induced 494, trim 11  = 1027
 
  MISSION BMF  (image equations, calculated inputs)
-  takeoff  0.0007   t=5.0 s, eta_b2s=0.752
-  climb    0.0062   120 m at 12.8 m/s, V_v=2.69 m/s, L/D=10.22, eta_total=0.498
-  loiter   0.1121   49.5 min at 11.49 m/s, L/D=10.17, eta_prop=0.720 x eta_b2s=0.731 = 0.526
-  avionics 0.0580   8.6 W for 52.0 min
-  TOTAL    0.1771   -> needs 166 g of this chemistry; pack is 166 g (margin +0.1%)
+  takeoff  0.0010   t=2.9 s, eta_b2s=0.714
+  climb    0.0058   120 m at 16.6 m/s, V_v=7.22 m/s, L/D=7.89, eta_total=0.467
+  loiter   0.1114   49.5 min at 11.18 m/s, L/D=9.59, eta_prop=0.715 x eta_b2s=0.765 = 0.547
+  avionics 0.0566   8.6 W for 51.4 min
+  TOTAL    0.1747   -> needs 166 g of this chemistry; pack is 166 g (margin -0.0%)
 
  PREVIOUSLY ASSUMED  ->  NOW CALCULATED
-  LD          10.000  ->    10.170 
-  V           15.000  ->    11.492 m/s
-  eta_prop     0.650  ->     0.720 
-  eta_b2s      0.800  ->     0.731 
+  LD          10.000  ->     9.592 
+  V           15.000  ->    11.181 m/s
+  eta_prop     0.650  ->     0.715 
+  eta_b2s      0.800  ->     0.765 
   U          150.000  ->   182.224 Wh/kg
-  roc          2.500  ->     2.687 m/s
+  roc          2.500  ->     7.218 m/s
 
  MASS BREAKDOWN
-  avionics_servos      264.0 g   28.2%
-  battery              165.9 g   17.7%
-  landing_gear          90.3 g    9.6%
-  wing_shell            88.8 g    9.5%
-  growth_allowance      70.0 g    7.5%
-  motors                45.0 g    4.8%
-  escs                  38.0 g    4.1%
-  fuselage              37.0 g    4.0%
+  avionics_servos      264.0 g   27.8%
+  battery              165.9 g   17.5%
+  landing_gear          99.8 g   10.5%
+  wing_shell            90.6 g    9.5%
+  growth_allowance      71.3 g    7.5%
+  motors                45.0 g    4.7%
+  escs                  38.0 g    4.0%
+  fuselage              36.5 g    3.8%
   wheel_brakes          31.0 g    3.3%
   props_spinners        27.6 g    2.9%
-  nacelles              21.8 g    2.3%
-  wing_spar             20.2 g    2.2%
+  wing_spar             23.8 g    2.5%
+  nacelles              20.9 g    2.2%
+  htail                 14.2 g    1.5%
   power_wiring          14.1 g    1.5%
-  htail                 12.5 g    1.3%
-  vtail                  9.8 g    1.0%
+  vtail                  7.1 g    0.7%
 
- ALTERNATIVES (next-lightest feasible designs)
-  0.972 kg  Cobra C-2204/40 + APC 6x4E | 3S1P Molicel P28A (18650) | sd7062->s4083 printed_lwpla | flaperons
-  0.990 kg  Cobra C-2204/32 + APC 6x5.5E | 3S1P Molicel P28A (18650) | sd7062 printed_lwpla | flaperons
-  0.933 kg  Cobra C-2204/40 + APC 6x5.5E | 3S1P Molicel P28A (18650) | naca4412 printed_lwpla | flaperons
-  0.977 kg  Cobra C-2204/40 + APC 7x5E | 3S1P Molicel P28A (18650) | sd7062 printed_lwpla | flaperons
-  0.957 kg  Cobra C-2204/32 + APC 6x6E | 3S1P Molicel P28A (18650) | naca4412 printed_lwpla | flaperons
+ ALTERNATIVES (next-best feasible designs by objective score, distinct motor/prop/battery)
+  score 1.2238 kg  mass 0.977 kg  Cobra C-2204/40 + APC 6x4E | 3S1P Molicel P28A (18650) | sd7062 printed_lwpla | flaperons
+  score 1.2424 kg  mass 0.965 kg  Cobra C-2204/40 + APC 6x5.5E | 3S1P Molicel P28A (18650) | naca4412 printed_lwpla | none
+  score 1.2438 kg  mass 0.959 kg  Cobra C-2204/32 + APC 6x6E | 3S1P Molicel P28A (18650) | naca4412 printed_lwpla | none
+  score 1.2438 kg  mass 0.969 kg  Cobra C-2204/32 + APC 6x5.5E | 3S1P Molicel P28A (18650) | naca4412 printed_lwpla | none
+  score 1.2512 kg  mass 1.006 kg  Cobra C-2204/32 + APC 6x4E | 3S1P Molicel P28A (18650) | sd7062 printed_lwpla | flaperons
 
  SENSITIVITY (design frozen at the point above; ranked by worst impact on any requirement)
-   'MISSES' = the frozen design would miss a requirement -> margin needed / measure it
-  mu_brake_grass           (now 0.2)  0.1:  +0.0 min, TO 33 m, LDG 68 m   0.3:  +0.0 min, TO 33 m, LDG 42 m
-  avionics_power_factor    (now 1)  0.7:  +5.8 min, TO 33 m, LDG 51 m   1.5:  -7.5 min, TO 33 m, LDG 51 m MISSES endurance
-  field_elevation_m        (now 0)  0:  +0.0 min, TO 33 m, LDG 51 m   1500:  -2.9 min, TO 40 m, LDG 58 m MISSES endurance
-  weight_growth_allowance  (now 0.1)  0:  +2.9 min, TO 31 m, LDG 48 m   0.2:  -3.1 min, TO 35 m, LDG 54 m MISSES endurance
-  eta_esc                  (now 0.95)  0.9:  -2.2 min, TO 33 m, LDG 51 m MISSES endurance   0.97:  +0.7 min, TO 33 m, LDG 51 m
-  q_gear                   (now 1.2)  1:  +1.0 min, TO 33 m, LDG 51 m   1.5:  -2.1 min, TO 33 m, LDG 50 m MISSES endurance
-  isa_temp_offset_K        (now 15)  0:  +1.3 min, TO 30 m, LDG 48 m   25:  -1.2 min, TO 35 m, LDG 53 m MISSES endurance
-  mu_grass_ref             (now 0.1)  0.07:  +0.0 min, TO 32 m, LDG 51 m   0.15:  -0.0 min, TO 35 m, LDG 50 m
-  leak_protub_frac         (now 0.05)  0.02:  +0.5 min, TO 33 m, LDG 51 m   0.1:  -0.9 min, TO 33 m, LDG 50 m MISSES endurance
-  wing_internal_ratio      (now 0.4)  0.2:  +0.6 min, TO 33 m, LDG 50 m   0.6:  -0.6 min, TO 33 m, LDG 51 m MISSES endurance
-  fus_frames_ratio         (now 0.25)  0.1:  +0.2 min, TO 33 m, LDG 51 m   0.4:  -0.2 min, TO 33 m, LDG 51 m MISSES endurance
-  cg_balance_tol_m         (now 0.002)  0.001:  +0.1 min, TO 33 m, LDG 51 m   0.004:  -0.2 min, TO 33 m, LDG 51 m MISSES converged+endurance
+   'MISSES' = the frozen design would miss a requirement -> margin needed / measure it;  'below 49.5 min design target' = still meets the 45 min requirement
+  avionics_power_factor    (now 1)  0.7:  +5.7 min, TO 20 m, LDG 52 m   1.5:  -7.4 min, TO 20 m, LDG 52 m MISSES 45 min requirement
+  mu_brake_grass           (now 0.2)  0.1:  +0.0 min, TO 20 m, LDG 63 m   0.3:  +0.0 min, TO 20 m, LDG 46 m   (no effect on this design)
+  field_elevation_m        (now 0)  0:  +0.0 min, TO 20 m, LDG 52 m   1500:  -3.0 min, TO 24 m, LDG 61 m below 49.5 min design target
+  weight_growth_allowance  (now 0.1)  0:  +3.8 min, TO 18 m, LDG 50 m   0.2:  -3.6 min, TO 22 m, LDG 56 m below 49.5 min design target
+  eta_esc                  (now 0.95)  0.9:  -2.0 min, TO 21 m, LDG 52 m below 49.5 min design target   0.97:  +0.8 min, TO 20 m, LDG 52 m
+  q_gear                   (now 1.2)  1:  +1.2 min, TO 20 m, LDG 53 m MISSES crosswind_rudder   1.5:  -1.7 min, TO 20 m, LDG 51 m below 49.5 min design target
+  isa_temp_offset_K        (now 15)  0:  +1.4 min, TO 19 m, LDG 50 m   25:  -1.1 min, TO 21 m, LDG 55 m below 49.5 min design target
+  mu_grass_ref             (now 0.1)  0.07:  +0.0 min, TO 20 m, LDG 54 m   0.15:  -0.1 min, TO 21 m, LDG 50 m below 49.5 min design target
+  leak_protub_frac         (now 0.05)  0.02:  +0.5 min, TO 20 m, LDG 52 m MISSES crosswind_rudder   0.1:  -0.9 min, TO 20 m, LDG 52 m below 49.5 min design target
+  wing_internal_ratio      (now 0.4)  0.2:  +0.7 min, TO 20 m, LDG 52 m MISSES crosswind_rudder   0.6:  -0.7 min, TO 21 m, LDG 53 m MISSES crosswind_rudder, below 49.5 min design target
+  fus_frames_ratio         (now 0.25)  0.1:  +0.2 min, TO 20 m, LDG 52 m MISSES crosswind_rudder   0.4:  -0.3 min, TO 20 m, LDG 52 m below 49.5 min design target
+  prop_mass_10in_kg        (now 0.024)  0.018:  +0.2 min, TO 20 m, LDG 52 m MISSES crosswind_rudder   0.03:  -0.2 min, TO 20 m, LDG 52 m below 49.5 min design target
 
  TWIST TRADE STUDY  (root sd7062; each row re-optimized S, AR, tail arm with the same parts)
    aerodynamic twist = different tip airfoil (lofted root->tip); geometric twist = washout
-  tip airfoil washout  mass kg  span m  loiter  landing  CLmax CLmax_L  stall@      e    L/D  status
-  sd7062          0.0   0.9370   0.955   49.5m    50.7m  1.375   1.593    71%  0.967  10.17  ok
-  sd7062          2.0   0.9354   0.948   49.5m    50.7m  1.391   1.613    54%  0.967  10.14  ok
-  sd7062          4.0   0.9361   0.953   49.6m    51.4m  1.389   1.582    38%  0.967  10.17  ok
-  sd7062          6.0   0.9368   0.956   49.5m    52.0m  1.376   1.548    29%  0.967  10.16  ok
-  clarky          0.0   0.9369   0.958   49.7m    51.6m  1.347   1.592    54%  0.957  10.36  ok
-  clarky          2.0   0.9328   0.948   49.5m    53.3m  1.355   1.567    54%  0.956  10.31  ok
-  clarky          4.0   0.9351   0.948   49.5m    53.6m  1.356   1.535    46%  0.957  10.29  ok
-  clarky          6.0   0.9677   1.107   52.8m    52.3m  1.334   1.403    29%  0.954  11.22  ok
-  e387            0.0   1.0321   1.109   51.7m    42.4m  1.316   1.524    62%  0.975  10.97  ok
-  e387            2.0   0.9395   0.972   49.5m    53.3m  1.312   1.514    54%  0.969  10.32  ok
-  e387            4.0   0.9456   0.963   49.6m    50.3m  1.323   1.551    46%  0.971  10.26  ok
-  e387            6.0   0.9411   0.975   49.5m    53.1m  1.313   1.506    38%  0.969  10.30  ok
-  naca4412        0.0   0.9372   0.963   49.7m    53.2m  1.364   1.555    54%  0.961  10.29  ok
-  naca4412        2.0   0.9350   0.955   49.6m    53.9m  1.373   1.547    46%  0.961  10.26  ok
-  naca4412        4.0   0.9369   0.943   49.5m    54.3m  1.378   1.503    46%  0.962  10.17  ok
-  naca4412        6.0   0.9415   0.945   49.5m    53.8m  1.374   1.477    38%  0.963  10.13  ok
-  s4083           0.0   0.9383   0.966   50.0m    52.2m  1.311   1.565    63%  0.958  10.53  ok
-  s4083           2.0   0.9297   0.944   49.5m    54.1m  1.324   1.568    54%  0.957  10.44  ok
-  s4083           4.0   0.9333   0.941   49.6m    53.7m  1.336   1.541    46%  0.958  10.38  ok
-  s4083           6.0   0.9327   0.944   49.5m    55.0m  1.332   1.503    38%  0.958  10.37  ok
-  sd7037          0.0   0.9337   0.950   49.5m    54.4m  1.290   1.531    62%  0.952  10.51  ok
-  sd7037          2.0   0.9327   0.941   49.5m    54.4m  1.309   1.536    54%  0.952  10.46  ok
-  sd7037          4.0   0.9390   0.931   49.5m    52.8m  1.325   1.521    54%  0.956  10.30  ok
-  sd7037          6.0   0.9348   0.953   49.5m    56.0m  1.317   1.467    46%  0.952  10.41  ok
-  (optimizer's free choice: tip sd7062, washout 1.12 deg)
+  tip airfoil washout   score  mass kg  span m  loiter  landing  CLmax CLmax_L  stall@      e    L/D  status
+  sd7062          0.0  1.2315   0.9470   1.050   50.5m    61.0m  1.242   1.451    79%  0.959  10.61  ok
+  sd7062          2.0  1.2140   0.9497   0.912   49.5m    52.1m  1.434   1.633    71%  0.969   9.59  ok <- chosen
+  sd7062          4.0  1.2169   0.9518   0.914   49.5m    52.3m  1.434   1.602    29%  0.969   9.57  misses crosswind_rudder
+  sd7062          6.0  1.2197   0.9397   0.929   49.5m    58.1m  1.392   1.556    21%  0.964   9.87  ok
+  clarky          0.0  1.2177   0.9541   0.930   49.5m    52.6m  1.370   1.605    54%  0.960   9.74  ok
+  clarky          2.0  1.2188   0.9469   0.944   49.9m    56.0m  1.370   1.582    54%  0.955   9.98  ok
+  clarky          4.0  1.2221   0.9526   0.915   49.1m    54.3m  1.383   1.554    46%  0.960   9.61  misses endurance
+  clarky          6.0  1.2256   0.9520   0.937   49.5m    56.0m  1.370   1.514    29%  0.959   9.77  ok
+  e387            0.0  1.2234   0.9530   0.939   49.5m    55.6m  1.322   1.509    63%  0.971   9.83  ok
+  e387            2.0  1.2221   0.9548   0.932   49.6m    54.7m  1.338   1.531    54%  0.971   9.78  ok
+  e387            4.0  1.2241   0.9387   0.984   49.9m    62.9m  1.301   1.496    54%  0.963  10.28  ok
+  e387            6.0  1.2225   0.9498   0.916   48.8m    56.3m  1.340   1.519    38%  0.971   9.63  misses endurance
+  naca4412        0.0  1.2179   0.9531   0.917   49.0m    53.0m  1.393   1.602    54%  0.962   9.55  misses endurance
+  naca4412        2.0  1.2209   0.9542   0.934   49.7m    54.3m  1.399   1.565    54%  0.961   9.72  ok
+  naca4412        4.0  1.2240   0.9508   0.928   49.5m    56.7m  1.398   1.526    46%  0.961   9.72  ok
+  naca4412        6.0  1.3157   0.8841   0.570   29.8m   103.2m  1.370   1.370    29%  0.951   6.57  misses landing_roll_grass+landing_roll_pavement+endurance
+  s4083           0.0  1.2214   0.9535   0.930   49.5m    55.0m  1.337   1.554    62%  0.961   9.82  ok
+  s4083           2.0  1.2186   0.9492   0.925   49.6m    54.8m  1.349   1.584    54%  0.959   9.88  ok
+  s4083           4.0  1.2218   0.9537   0.929   49.8m    54.2m  1.361   1.554    46%  0.961   9.85  ok
+  s4083           6.0  1.2247   0.9489   0.924   49.5m    56.9m  1.356   1.515    38%  0.959   9.84  ok
+  sd7037          0.0  1.2353   0.9573   1.015   50.6m    60.0m  1.276   1.507    62%  0.944  10.63  ok
+  sd7037          2.0  1.2222   0.9541   0.933   49.6m    54.9m  1.333   1.554    54%  0.955   9.87  ok
+  sd7037          4.0  1.2259   0.9587   0.932   49.6m    54.0m  1.346   1.521    54%  0.957   9.78  ok
+  sd7037          6.0  1.2293   0.9562   0.936   49.5m    56.1m  1.345   1.482    46%  0.955   9.80  ok
+  (optimizer's free choice: tip sd7062, washout 2.00 deg)
 
  STALL-SPEED TRADE STUDY  (lightest design at each stall-speed cap, same parts, re-optimized)
     cap    V_s  mass kg   score    S m2    AR   span W/S g/dm2  V_td  TO grs LDG grs  status
-    8.5   8.50   0.9525  0.9525  0.1409  6.24  0.938      67.6   9.8   29.5m   45.7m  ok
-    9.0   9.00   0.9348  0.9348  0.1263  7.17  0.952      74.0  10.4   33.3m   50.9m  ok
-    9.5   9.50   0.9263  0.9263  0.1180  8.43  0.998      78.5  10.9   37.0m   56.3m  ok
-   10.0   9.12   0.9323  0.9323  0.1242  7.40  0.959      75.1  10.5   34.0m   52.1m  ok
-   11.0   9.29   0.9288  0.9288  0.1202  8.19  0.993      77.3  10.7   36.1m   54.3m  ok
-   12.0   9.27   0.9288  0.9288  0.1205  8.08  0.987      77.1  10.7   35.9m   54.0m  ok
-   13.0   9.27   0.9288  0.9288  0.1205  8.08  0.987      77.1  10.7   35.9m   54.0m  ok
-   15.0   9.27   0.9288  0.9288  0.1205  8.08  0.987      77.1  10.7   35.9m   54.0m  ok
-  chosen: V_s 8.99 m/s, 0.9360 kg (objective weight 30 g per m/s)
+    8.5   8.50   0.9624  0.9624  0.1436  5.91  0.921      67.0   9.8   19.0m   48.8m  ok
+    9.0   9.00   0.9512  0.9512  0.1332  6.45  0.927      71.4  10.4   20.5m   55.4m  ok
+    9.5   9.50   0.9376  0.9376  0.1169  7.90  0.961      80.2  10.9   22.5m   60.6m  ok
+   10.0   9.69   0.9391  0.9391  0.1190  8.30  0.994      78.9  11.1   23.2m   63.0m  ok
+   11.0   9.76   0.9376  0.9376  0.1167  8.69  1.007      80.4  11.2   23.6m   64.0m  ok
+   12.0   9.76   0.9376  0.9376  0.1167  8.69  1.007      80.4  11.2   23.6m   64.0m  ok
+   13.0   9.76   0.9376  0.9376  0.1167  8.69  1.007      80.4  11.2   23.6m   64.0m  ok
+   15.0   9.76   0.9376  0.9376  0.1167  8.69  1.007      80.4  11.2   23.6m   64.0m  ok
+  chosen: V_s 8.81 m/s, 0.9497 kg (objective weight 30 g per m/s)
 
  TAPER TRADE STUDY  (fixed taper ratio, each re-optimized S, AR, tail arm, washout; same parts)
   taper  mass kg   score   span    AR root mm tip mm tip Re   V_s stall@      e  loiter  status
-   0.35   1.0342  1.2590  0.911  4.00     338    118    76k  7.49    79%  0.985   45.4m  misses elevator_authority+converged+endurance
-   0.45   0.9928  1.2274  0.972  5.42     247    111    70k  7.82    62%  0.982   49.5m  ok
-   0.60   0.9378  1.2061  0.947  6.97     170    102    73k  8.94    71%  0.969   49.5m  ok
-   0.80   0.9376  1.2107  0.962  7.18     149    119    86k  9.10    38%  0.952   49.5m  ok
-   1.00   0.9462  1.2235  0.979  7.03     139    139   101k  9.24     4%  0.936   49.5m  ok
-  (optimizer's free choice: taper 0.618)
+   0.35   1.0571  1.2832  1.045  4.66     332    116    70k  7.54    88%  0.986   49.5m  ok
+   0.45   1.0076  1.2430  1.011  5.49     254    114    71k  7.85    87%  0.983   51.1m  ok
+   0.60   0.9536  1.2179  0.906  6.25     181    109    76k  8.81    71%  0.972   49.5m  ok
+   0.80   0.9431  1.2190  0.943  7.26     144    115    84k  9.20    54%  0.952   49.8m  ok
+   1.00   0.9491  1.2276  0.916  6.50     141    141   102k  9.28     4%  0.940   48.4m  misses crosswind_rudder+endurance
+  (optimizer's free choice: taper 0.640)
 
  WHEEL TRADE STUDY  (design frozen; same wheel on all three legs)
   wheel           d mm  mass g  gear CD grass mu  TO grass LDG grass  brake
-  Du-Bro 200SL      51   902.8     139c    0.097     33.9m     67.7m     NO
-  Du-Bro 225SL      57   915.4     158c    0.088     33.7m     50.9m   fits
-  Du-Bro 250SL      64   923.9     180c    0.080     33.4m     50.7m   fits
-  Du-Bro 275SL      70   938.7     202c    0.074     33.4m     50.8m   fits
-  Du-Bro 300SL      76   949.4     230c    0.067     33.2m     50.6m   fits  <- chosen
+  Du-Bro 200SL      51   943.7     184c    0.092     20.1m     64.1m     NO
+  Du-Bro 225SL      57   953.7     192c    0.083     20.3m     52.7m   fits  <- chosen
+  Du-Bro 250SL      64   956.3     203c    0.076     20.3m     53.0m   fits
+  Du-Bro 275SL      70   965.0     214c    0.070     20.4m     53.6m   fits
+  Du-Bro 300SL      76   969.5     231c    0.063     20.5m     53.8m   fits
 
  INPUTS TO MEASURE / VERIFY (they replace estimates in parameters.py and data/*.csv)
+  - site_wind_10m_ms = 3.98 m/s: Design mean wind at 10 m: 8.9 mph, the windiest month of the Dec-May flying season at Moffett Federal Airfield (Mountain View, CA): mean hourly wind at 10 m Dec 7.7, Jan 7.4, Feb 7.7, Mar 8.0, Apr 8.4, May 8.9 mph (Weather Spark, MERRA-2 reanalysis). Team input: 'We aren't going to fly in windy conditions, but it should handle some wind' -> nominal (mean) winter/spring wind, not a gust or storm value. MEASURE: hand anemometer at the field (and note the height it is held at)
   - mu_grass_ref = 0.1 -: Soft-grass rolling friction of the REFERENCE wheel below (Raymer Table 17.1 soft turf 0.07, raised for small RC wheels). Other wheels scale by Bekker compaction resistance. MEASURE: tow test (luggage-scale pull / weight) with TWO wheel sizes -> gives mu_grass_ref AND bekker_n
   - bekker_n = 0.8 -: Bekker soil-deformation exponent n (Bekker 1962; Wong, Theory of Ground Vehicles, Table 2.3: loams ~0.5-1.1). Rolling resistance ~ W^(1/(2n+1)) b^(-1/(2n+1)) D^(-(n+1)/(2n+1))
   - mu_brake_pavement = 0.3 -: Raymer Table 17.1 braking, dry concrete 0.3-0.5 (low end: small drag brakes may not reach wheel lock). MEASURE: braked tow test
   - mu_brake_grass = 0.2 -: Raymer Table 17.1 braking, soft turf / wet grass 0.2. MEASURE
+  - grass_height_m = 0.05 m: Height of the mown turf (grass top above the soil). Team requirement: on turf nothing but the wheels and gear legs/fork may touch the grass (fuselage, nacelles, prop tips, tail clear the grass TOP in the static stance and at the liftoff attitude; wheel sinkage + static gear sag included). 2 in = typical cool-season turf / sports-field mowing height (Penn State Extension, NC State TurfFiles: athletic fields 1-2.5 in, lawns 2-3.5 in). MEASURE the field
   - n_crit = 9.0 -: XFOIL e^N transition, 9 = standard clean conditions; printed skins/turbulence may be lower
   - roughness_k_m = 3e-05 m: Printed LW-PLA surface; cf. Raymer Table 12.4 (camouflage paint 1.0e-5 m)
+  - motor_io_speed_frac = 0.5 -: Share of the datasheet no-load current (measured at io_ref_v) that grows with speed (eddy-current/windage torque ~ omega); the rest (bearing friction + hysteresis torque) is constant. Drela, QPROP motor model: Io(omega) = Io0 + Io1 omega. MEASURE: no-load current at two voltages on the bench
   - cg_balance_tol_m = 0.002 m: Accuracy of finding the CG on a balancer (each way). MEASURE: repeat the balance 5x
   - mass_sigma_estimate = 0.2 -: 1-sigma mass scatter of ESTIMATE-tagged parts (until weighed)
   - mass_sigma_structure = 0.15 -: 1-sigma mass scatter of printed/laminated structure (until test panels are weighed)
   - prop_solidity = 0.1 -: Blade area / disk area of the APC E props (for stopped-prop drag). MEASURE from a blade outline
+  - motor_length_to_od = 1.2 -: Motor can length / diameter (data/motors.csv has no length; 22xx outrunners ~1.1-1.3). MEASURE
   - wing_internal_ratio = 0.4 -: Printed internal ribs/geodesic web area per wetted area. MEASURE on a printed section
   - tail_internal_ratio = 0.3 -: Printed tail internal web area ratio
   - fus_frames_ratio = 0.25 -: Fuselage frames/longerons mass / shell mass
+  - main_tyre_k_n_per_m = 10000.0 N/m: Vertical spring rate of one main foam tyre (10 N/mm = 1 kg squashes it 1 mm: the STIFF, conservative end for foam RC wheels), in series with its strap leg in the landing energy balance. None = rigid tyre: the strap alone absorbs the impact (trade 2026-12-02: 12.7 mm PETG strap, 76 g; 10 / 5 / 2.5 N/mm -> 3.2 / 2.8 / 2.4 mm 6061-T6, 42 / 36 / 31 g). MEASURE: press a wheel onto a kitchen scale with a flat block, read force vs squash at 2-3 loads (N per m of squash)
+  - main_gear_hardware_mass_kg = 0.012 kg: Main gear hardware: 2 x 4 mm steel axle bolts + nuts (~4 g each), 4 wheel collars (~0.8 g each), 2 x M3 nylon strap mounting bolts + nuts (~0.3 g each). WEIGH
   - printed_nose_mount_mass_kg = 0.006 kg: Printed PETG mounting/bearing blocks + steering arm for the nose leg. WEIGH
   - prop_mass_10in_kg = 0.024 kg: APC E 10 in prop mass (APC site blocks scraping). WEIGH props
   - avionics_power_factor = 1.0 -: Multiplier on data/components.csv power draws (Pi 5 workload is the big unknown). MEASURE the avionics current on the bench
   - eta_esc = 0.95 -: ESC efficiency. MEASURE on thrust stand
   - lipo_sag_at_rated_v = 0.4 V: Cell sag at the rated C current -> R_cell = 0.4/(C*Ah). MEASURE with charger IR
 ==============================================================================
- wrote conceptual-design/outputs/design_point.json, design_parameters.txt, dimensions.txt, parts_list.txt/.csv, performance.txt, airfoils/*.dat, constraint_diagram.png
+ VERDICT: FEASIBLE - meets all 38 constraints
+==============================================================================
+ wrote /home/user/full-run/design_point.json, design_parameters.txt, dimensions.txt, parts_list.txt/.csv, performance.txt, airfoils/*.dat, constraint_diagram.png

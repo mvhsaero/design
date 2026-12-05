@@ -4,7 +4,7 @@ propulsion,APC 6x6E,2,6 x 6 in (APC E),7.80,15.60,ESTIMATE (mass scaled from a 1
 propulsion,prop adapter + spinner,2,to fit the motor shaft,6.00,12.00,ESTIMATE
 propulsion,Hobbywing Skywalker 20A V2,2,20 A continuous,19.00,38.00,DATASHEET
 propulsion,3S1P Molicel P28A (18650),1,"3S1P Li-ion, 30.2 Wh, 65 x 56 x 18 mm",165.90,165.90,DATASHEET
-propulsion,power wire 16 AWG silicone,1,"0.94 m total (2 conductors per motor, fuselage to nacelle + 0.10 m)",14.09,14.09,ESTIMATE (mass per metre)
+propulsion,power wire 16 AWG silicone,1,"0.94 m total (2 conductors per motor, nacelle -> wing root -> bay + slack)",14.10,14.10,ESTIMATE (mass per metre)
 avionics + servos,Raspberry Pi 5 board,1,85 x 56 x 17 mm,46.00,46.00,ESTIMATE: mass ESTIMATE (weigh); power: RPi white paper RP-010139 gives 4-5 W min / ~12 W peak - 6 W typical workload ESTIMATE
 avionics + servos,Raspberry Pi 5 Active Cooler,1,85 x 56 x 10 mm,29.00,29.00,DATASHEET: waveshare.com Raspberry-Pi-5-Official-Active-Cooler (0.029 kg)
 avionics + servos,Raspberry Pi Camera Module 3,1,25 x 24 x 12 mm,4.00,4.00,"DATASHEET: raspberrypi.com Camera Module 3 docs: 4 g, 25x24x11.5 mm; power ESTIMATE (measure)"
@@ -17,20 +17,22 @@ avionics + servos,5 V / 5 A UBEC for Pi 5,1,40 x 20 x 10 mm,10.00,10.00,ESTIMATE
 avionics + servos,Micro servo (12 g class),5,23 x 12 x 25 mm,12.00,60.00,ESTIMATE: 2 aileron + elevator + rudder + nose steering; ESTIMATE - size from hinge moments in preliminary design
 avionics + servos,Signal wiring harness + connectors,1,,15.00,15.00,ESTIMATE: ESTIMATE
 avionics + servos,Hinges / horns / pushrods / fasteners,1,,25.00,25.00,ESTIMATE: ESTIMATE
-landing gear,Du-Bro 300SL (main),2,76.2 x 23.0 mm,16.80,33.60,"DATASHEET: Du-Bro 3 in Super Lite treaded EVA (300SL): 76.2 x 23.0 mm, 4 mm axle (motionrc.com DUB300SL); 16.8 g/wheel (frontlinehobbies.com.au listing). WEIGH"
-landing gear,Du-Bro 250SL (nose),1,63.5 x 19.8 mm,11.50,11.50,"DATASHEET: Du-Bro 2-1/2 in Super Lite treaded EVA (250SL): 63.5 x 19.8 mm, 4 mm axle (motionrc.com DUB250SL); 11.5 g/wheel (frontlinehobbies.com.au DBR250SL). WEIGH"
+landing gear,Du-Bro 225SL (main),2,57.2 x 18.5 mm,10.00,20.00,ESTIMATE: Du-Bro 2-1/4 in Super Lite (225SL): 10 g/wheel (frontlinehobbies.com.au listing); width ESTIMATE. WEIGH + measure width
+landing gear,Du-Bro 200SL (nose),1,50.8 x 17.5 mm,6.30,6.30,"DATASHEET: Du-Bro 2 in Super Lite treaded EVA (2-pack 200SL): 50.8 x 17.5 mm, 3 mm axle (motionrc.com DUB200SL); 6.3 g/wheel (frontlinehobbies.com.au listing). WEIGH"
 landing gear,Du-Bro E/Z Brake,2,fits wheels 57-89 mm,8.00,16.00,"ESTIMATE: dubro.com E/Z Brake System: cable-pulled mechanical brake, 8 g per assembly, fits Du-Bro wheels 57-89 mm (verify the exact wheel model); servo = same 12 g class as data/components.csv; cable/pushrod mass ESTIMATE. WEIGH"
 landing gear,brake actuator: micro servo (one for both brakes),1,drives both brake cables,12.00,12.00,ESTIMATE: same 12 g servo class as the other servos
 landing gear,brake cable / pushrod,1,,3.00,3.00,ESTIMATE
-printed parts (PETG),"main landing gear (one piece, legs at 45 deg)",1,3.24 mm thick x 20 mm wide x 275 mm developed length; print FLAT so the layers run along the legs,22.64,22.64,DATASHEET (PETG strength/density); thickness sized from the landing load
-printed parts (PETG),nose leg + wheel fork (one piece),1,"8.0 mm round leg x 124 mm, fork 8 x 4 mm for the 64 mm wheel; print lying flat",12.57,12.57,"DATASHEET (PETG); leg sized from the nose load, min diameter is a design choice"
+landing gear,"main gear strap, 6061-T6 aluminum",1,"3.25 mm thick (minimum - use the next stock size up) x 20 mm x 248 mm, bent to 45 deg legs",43.47,43.47,DATASHEET material; thickness sized from the landing energy
+landing gear,"main gear hardware (2 axle bolts + nuts, 4 collars, 2 strap bolts)",1,axle size: check the wheel,12.00,12.00,ESTIMATE (main_gear_hardware_mass_kg; WEIGH)
+printed parts (PETG),nose leg + wheel fork (one piece),1,"8.0 mm round leg x 68 mm, fork 8 x 4 mm for the 51 mm wheel; print lying flat",8.04,8.04,"DATASHEET (PETG); leg sized from the 14 CFR 23.499 nose loads, min diameter is a design choice"
 printed parts (PETG),nose gear mounting/bearing blocks + steering arm,1,,6.00,6.00,ESTIMATE
 landing gear,"nose gear hardware (axle bolt, 4 x M3 bolts + nuts)",1,,4.00,4.00,ESTIMATE
-off-the-shelf structure,Pultruded carbon tube 6x4x1000,1,cut to 858 mm (main spar),20.16,20.16,"DATASHEET: easycomposites.co.uk 6mm (4mm) pultruded carbon fibre tube ~23.5 g/m (other listings 20-25 g: buzzardmodels.com 24.7 g, vortex-rc.com 24 g). WEIGH"
-printed parts (LW-PLA filament mass),wing (both halves),1,"0.45 mm single-wall skin + internal web, sd7062, 953 mm span",88.76,88.76,ESTIMATE (LW-PLA density; WEIGH)
-printed parts (LW-PLA filament mass),fuselage shell + frames,1,,37.02,37.02,ESTIMATE (LW-PLA density; WEIGH)
-printed parts (LW-PLA filament mass),horizontal tail,1,,12.48,12.48,ESTIMATE (LW-PLA density; WEIGH)
-printed parts (LW-PLA filament mass),fin,1,,9.78,9.78,ESTIMATE (LW-PLA density; WEIGH)
-printed parts (LW-PLA filament mass),nacelles,2,,2.92,5.84,ESTIMATE
+off-the-shelf structure,Pultruded carbon tube 6x4x1000,1,"cut into 2 x 411 mm (one spar tube per wing panel, joined at the root by the dihedral joiner)",19.33,19.33,"DATASHEET: easycomposites.co.uk 6mm (4mm) pultruded carbon fibre tube ~23.5 g/m (other listings 20-25 g: buzzardmodels.com 24.7 g, vortex-rc.com 24 g). WEIGH"
+off-the-shelf structure,spar root dihedral joiner (aluminum sleeve),1,"bent 6061-T6 tube V sleeve 7.5 OD x 6.0 ID mm, 100 mm long, bent 6.2 deg at the centre, 50 mm into/over each tube",4.44,4.44,DATASHEET material; sized for the ultimate root bending moment
+printed parts (LW-PLA filament mass),wing (both halves),1,"0.45 mm single-wall skin + internal web, sd7062, 912 mm span",90.57,90.57,ESTIMATE (LW-PLA density; WEIGH)
+printed parts (LW-PLA filament mass),fuselage shell + frames,1,,36.51,36.51,ESTIMATE (LW-PLA density; WEIGH)
+printed parts (LW-PLA filament mass),horizontal tail,1,,14.19,14.19,ESTIMATE (LW-PLA density; WEIGH)
+printed parts (LW-PLA filament mass),fin,1,,7.08,7.08,ESTIMATE (LW-PLA density; WEIGH)
+printed parts (LW-PLA filament mass),nacelles,2,,2.44,4.89,ESTIMATE
 printed parts (LW-PLA filament mass),motor mounts,2,,8.00,16.00,ESTIMATE
-allowance,"glue, paint, connectors, build variation",1,10% of everything except the battery,70.01,70.01,DESIGN CHOICE (weight_growth_allowance)
+allowance,"glue, paint, connectors, build variation",1,10% of everything except the battery,71.25,71.25,DESIGN CHOICE (weight_growth_allowance)
