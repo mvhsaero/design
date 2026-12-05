@@ -49,11 +49,17 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   MAC spanwise station y ........................      8.322 in
   MAC LE x ......................................      3.519 in
  -- mounting
-  root chord line z (on top of the fuselage) ....      1.175 in
+  root chord line z at the quarter chord ........      1.175 in   = fuselage top; incidence pivot
   incidence (root chord vs fuselage axis) .......       8.87 deg  LE up
   washout (tip twisted LE-down vs root) .........       2.00 deg  linear root->tip
   dihedral (each panel, from the root) ..........       3.35 deg
-  tip chord line z (dihedral raises the tip) ....      2.226 in
+  tip chord line z at the quarter chord .........      2.226 in   dihedral rise; twist pivot
+  chord-line end points, incidence and washout applied (turned about the quarter chord):
+  root chord LE x,z (y = 0) ..................... 3.254 1.439 in
+  root chord TE x,z (y = 0) ..................... 10.008 0.385 in
+  tip chord LE x,z (y = 17.957) ................. 3.856 2.357 in   mirror y for the left tip
+  tip chord TE x,z (y = 17.957) ................. 8.201 1.834 in
+  (the root TE sits below the fuselage top: the wing root needs a saddle cut into the fuselage)
  -- airfoils
   root airfoil ..................................     sd7062      airfoils/sd7062.dat
   tip airfoil ...................................     sd7062      airfoils/sd7062.dat
@@ -110,8 +116,12 @@ Takeoff mass 0.950 kg   motor Cobra C-2204/40   prop APC 6x6E   battery 3S1P Mol
   tip TE x ......................................     21.855 in
   root chord y (on the centreline) ..............      0.000 in
   tip chord y (mirror for left) .................      5.865 in
-  chord plane z .................................      0.000 in
+  chord plane z at the quarter chord ............      0.000 in   incidence pivot
   incidence (vs fuselage axis) ..................       4.75 deg  LE up
+  root chord LE x,z (incidence applied) ......... 19.292 0.076 in
+  root chord TE x,z (incidence applied) ......... 22.945 -0.228 in
+  tip chord LE x,z (incidence applied) .......... 19.657 0.046 in
+  tip chord TE x,z (incidence applied) .......... 21.849 -0.137 in
   airfoil .......................................   naca0009      airfoils/naca0009.dat
  -- elevator
   chord fraction ................................       0.45

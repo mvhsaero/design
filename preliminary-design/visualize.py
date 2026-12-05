@@ -26,6 +26,13 @@ COLORS = dict(wing="#3b6ea5", tail="#4f8fc0", fuselage="#d9d9d9", nacelle="#8c8c
               prop="#222222", gear="#555555")
 
 
+def _le_for_qc(x_qc, z_qc, c, twist_deg):
+    """AeroSandbox turns a section about its leading edge; the design turns it about the quarter
+    chord (dimensions.txt, spar fit). Leading edge that puts the quarter chord at (x_qc, z_qc)."""
+    t = np.radians(twist_deg)
+    return x_qc - 0.25 * c * np.cos(t), z_qc + 0.25 * c * np.sin(t)
+
+
 def _trapezoid(s, x_qc, z, af, twist=0.0, vertical=False, mid_eta=None, mid_surfaces=None,
                root_surfaces=None):
     """Unswept quarter-chord trapezoidal surface. Wing/h-tail: s['b'] is the full
@@ -36,7 +43,11 @@ def _trapezoid(s, x_qc, z, af, twist=0.0, vertical=False, mid_eta=None, mid_surf
     for eta in etas:
         c = s["c_root"] * (1 - (1 - s["taper"]) * eta)
         pos = eta * half
-        xyz = [x_qc - 0.25 * c, 0.0 if vertical else pos, z + (pos if vertical else 0.0)]
+        if vertical:
+            xyz = [x_qc - 0.25 * c, 0.0, z + pos]
+        else:
+            x_le, z_le = _le_for_qc(x_qc, z, c, twist)
+            xyz = [x_le, pos, z_le]
         cs = None
         if eta == 0.0 and root_surfaces:
             cs = root_surfaces
@@ -82,8 +93,10 @@ def _wing_xsecs(j):
         af = root if tip.name == root.name else root.blend_with_another_airfoil(tip, blend_fraction=eta)
         cs = [p[2] for p in panels if abs(p[0] - y) < 1e-9]
         z_dih = y * np.tan(np.radians(L.get("dihedral_deg", 0.0)))
-        xsecs.append(asb.WingXSec(xyz_le=[L["x_quarter_chord"] - 0.25 * c, y, L["z_root_chord_line"] + z_dih],
-                                  chord=c, twist=L["incidence_deg"] - washout * eta, airfoil=af,
+        twist = L["incidence_deg"] - washout * eta
+        x_le, z_le = _le_for_qc(L["x_quarter_chord"], L["z_root_chord_line"] + z_dih, c, twist)
+        xsecs.append(asb.WingXSec(xyz_le=[x_le, y, z_le],
+                                  chord=c, twist=twist, airfoil=af,
                                   control_surfaces=cs))
     return xsecs
 

@@ -34,6 +34,13 @@ def _mm(v):
     return "-" if v is None else format(float(v) * _U["scale"], _U["fmt"])
 
 
+def _chord_ends(x_qc, z_qc, c, twist_deg):
+    """Leading- and trailing-edge (x, z) of a chord line turned twist_deg LE-up about its quarter chord."""
+    t = math.radians(twist_deg)
+    return ((x_qc - 0.25 * c * math.cos(t), z_qc + 0.25 * c * math.sin(t)),
+            (x_qc + 0.75 * c * math.cos(t), z_qc - 0.75 * c * math.sin(t)))
+
+
 def _area(v):
     return "-" if v is None else format(float(v) * _U["a_scale"], _U["a_fmt"])
 
@@ -144,12 +151,24 @@ def render(j, units="mm"):
     mm("MAC spanwise station y", wing.get("y_mac"))
     mm("MAC LE x", wing.get("x_le_mac"))
     sub("mounting")
-    mm("root chord line z (on top of the fuselage)", wing["z_root_chord_line"])
+    mm("root chord line z at the quarter chord", wing["z_root_chord_line"], "= fuselage top; incidence pivot")
     deg("incidence (root chord vs fuselage axis)", wing["incidence_deg"], "LE up")
     deg("washout (tip twisted LE-down vs root)", wing["washout_deg"], "linear root->tip")
     deg("dihedral (each panel, from the root)", wing.get("dihedral_deg", 0.0))
     if wing.get("z_tip_le") is not None:
-        mm("tip chord line z (dihedral raises the tip)", wing["z_tip_le"])
+        mm("tip chord line z at the quarter chord", wing["z_tip_le"], "dihedral rise; twist pivot")
+    xz = lambda p: f"{_mm(p[0])} {_mm(p[1])}"
+    xq, cr, ct_ = float(wing["x_quarter_chord"]), float(wing["c_root"]), float(wing["c_tip"])
+    inc, wash = float(wing["incidence_deg"]), float(wing["washout_deg"])
+    le, te = _chord_ends(xq, float(wing["z_root_chord_line"]), cr, inc)
+    w("  chord-line end points, incidence and washout applied (turned about the quarter chord):")
+    row("root chord LE x,z (y = 0)", xz(le), LEN)
+    row("root chord TE x,z (y = 0)", xz(te), LEN)
+    if wing.get("z_tip_le") is not None:
+        le, te = _chord_ends(xq, float(wing["z_tip_le"]), ct_, inc - wash)
+        row(f"tip chord LE x,z (y = {_mm(float(wing['span']) / 2)})", xz(le), LEN, "mirror y for the left tip")
+        row(f"tip chord TE x,z (y = {_mm(float(wing['span']) / 2)})", xz(te), LEN)
+    w("  (the root TE sits below the fuselage top: the wing root needs a saddle cut into the fuselage)")
     sub("airfoils")
     txt("root airfoil", wing.get("root_airfoil"), dat(wing.get("root_airfoil")))
     txt("tip airfoil", wing.get("tip_airfoil"), dat(wing.get("tip_airfoil")))
@@ -226,8 +245,12 @@ def render(j, units="mm"):
     mm("tip TE x", ht["x_te_tip"])
     mm("root chord y (on the centreline)", 0.0)
     mm("tip chord y (mirror for left)", float(ht["span"]) / 2)
-    mm("chord plane z", ht.get("z", 0.0))
+    mm("chord plane z at the quarter chord", ht.get("z", 0.0), "incidence pivot")
     deg("incidence (vs fuselage axis)", ht.get("incidence_deg"), "LE up")
+    for nm, c_ in (("root", ht["c_root"]), ("tip", ht["c_tip"])):
+        le, te = _chord_ends(float(ht["x_quarter_chord"]), float(ht.get("z", 0.0)), float(c_), float(ht.get("incidence_deg") or 0))
+        row(f"{nm} chord LE x,z (incidence applied)", f"{_mm(le[0])} {_mm(le[1])}", LEN)
+        row(f"{nm} chord TE x,z (incidence applied)", f"{_mm(te[0])} {_mm(te[1])}", LEN)
     txt("airfoil", ht.get("airfoil"), dat(ht.get("airfoil")))
     if el:
         sub("elevator")
